@@ -1,49 +1,90 @@
-<p align="center"><img src="docs/images/icon.png" width="96" alt="Foldbar app icon"></p>
+<p align="center"><img src="docs/images/icon.png" width="80" alt="Foldbar app icon"></p>
 <h1 align="center">Foldbar</h1>
-<p align="center">Hide a group of menu bar icons, check your Mac’s performance and turn trackpad gestures into shortcuts.</p>
+<p align="center"><strong>Collapse the menu bar icons you rarely use. Click the arrow to bring them back.</strong></p>
+
+<p align="center"><img src="docs/images/folding.png" width="640" alt="Expanded, three blue app icons sit to the left of the divider. Folded, those icons disappear while the arrow, battery, Wi-Fi and clock stay in place."></p>
+
 <p align="center">
   <a href="https://github.com/CassioRoos/Foldbar/releases/latest"><strong>Download for Mac</strong></a> ·
-  <a href="docs/TOUR.md"><strong>Take the screenshot tour</strong></a> ·
+  <a href="#install-foldbar">How to install</a> ·
+  <a href="docs/TOUR.md">Take the screenshot tour</a> ·
   <a href="docs/GUIDE.md">User guide</a> ·
   <a href="CONTRIBUTING.md">Start coding</a>
 </p>
+<p align="center">Apple silicon · macOS 26 · Free under MIT · No account or license key</p>
 
-**Apple silicon · macOS 26 · Swift 6 · MIT**<br>
-Free to use, modify and share. No account, subscription or license key.
+You know that one app you open once a month, but somehow its icon gets a permanent spot next to the clock?
 
-![Foldbar Trackpad Map with eight example buttons, five symbols and a finger on the brightness strip](docs/images/trackpad.png)
+I had a few of those. I wanted to keep the apps running and tuck their icons away until I needed them. That’s how Foldbar started.
 
-*Example layout in Practice. Top 1 starts with area screenshots. You choose the other seven buttons and all symbol actions.*
+## Let’s clean up your menu bar
 
-## What can I do with it?
+Pick one icon you’d be happy to see a little less often.
 
-| I want to… | Try this |
-| --- | --- |
-| Clear space beside the clock | Hold **⌘** and drag movable icons to the left of Foldbar’s divider. Click the arrow to fold or reveal them. |
-| See what’s using resources | Click the numbers beside the arrow for 12 readings. Pin up to four, pick colors and set sustained alerts. |
-| Launch an app with a drawing | Assign a circle to Notes or choose your own app. Save a different layout for each app you work in. |
-| Adjust volume or brightness | Hold **right ⌘** and slide along an edge. Both sides can also scroll a page, reverse direction or turn off. |
-| Keep a Mac awake for a download | Start a timer, let the display sleep if you like, and get a reminder with an option to add 15 minutes. |
-| Know when a build finishes | Connect a Terminal command or Apple Shortcut. An orange or red dot points to the result in Activity. |
+1. Find Foldbar’s arrow near the clock. If you can’t see the thin divider, right-click the arrow and choose **Show icons**.
+2. Hold **⌘** and drag the icon to the **left of the divider**. Leave the arrow on the right, along with anything you want to keep visible.
+3. Click the arrow. Your icon folds away and the app keeps running. Click again and it’s right there.
 
-[![System Stats with CPU and memory pinned, a bar preview, and options for charts and refresh speed](docs/images/stats.png)](docs/TOUR.md)
+Close settings and hover over the arrow when you just need a quick peek. If you’d rather use the keyboard, **Control–Option–B** does the same thing as clicking the arrow.
+
+Right-click the arrow and go to **Foldbar Settings… → Menu Bar** to choose how long the icons stay visible, change the shortcut or turn on **Open at login**. [See the menu bar settings](docs/TOUR.md#1-fold-one-icon).
+
+If that’s all you came for, you’re set. You can even turn off **System Stats → Show in menu bar** to leave just the arrow.
+
+## So, what are those numbers next to the arrow?
+
+After clearing out all those icons, I went ahead and put two things back. 😄
+
+**CPU and RAM** give you a quick idea of how busy your Mac is. Click the numbers to see all 12 readings. If your Mac feels slow and RAM looks high, check **Memory pressure** before you start closing tabs. A Mac can use a lot of memory and still be doing just fine.
+
+[![System Stats with CPU and memory pinned, a menu bar preview and options for graphs and refresh speed](docs/images/stats.png)](docs/TOUR.md#5-see-what-your-mac-is-doing)
+
+Say you’re downloading a big file. Pin **Download** to see the transfer speed, then take it off when you’re done. You can pin up to four readings or have them rotate through the same spot.
+
+You can also [pick your own colors and limits](docs/TOUR.md#6-decide-what-deserves-a-warning) for each reading. Want a heads-up when storage gets low? Turn on an alert for **Storage free** and choose how long it needs to stay low before the arrow lights up.
+
+## What if you could draw a circle to open Notes?
+
+Or draw a check mark to open your favorite app? You get five shapes to start with, and you can draw your own with **Add symbol**.
+
+Open **Trackpad Map** and choose **Practice** in the sidebar. Foldbar starts in **Live** by default, so this lets you try things without launching apps or changing the volume. Set **At launch** to Practice too if you’d like to start there next time.
+
+![Trackpad Map in Practice with the finger marker on the brightness strip and Top 1 selected for editing](docs/images/trackpad.png)
+
+*This is an example layout. Top 1 comes ready to take an area screenshot. The other seven buttons and the symbols are yours to assign.*
+
+Move a finger across the built-in trackpad with the map in front. The white dot follows your finger. Try going all the way into a corner. The left edge controls volume and the right controls brightness, all the way up and down. Click either strip to swap them around or use one for scrolling.
+
+Now click **Circle**, choose **Notes**, and press **Control–Option–G** to open the on-screen Gesture Pad. Draw a circle in the middle. Practice shows you what would open. Switch to **Live** and draw it again to open Notes.
+
+For a screenshot, click **Select area** on the pad in Live and drag a rectangle. Press **Esc** if you change your mind.
+
+You can also use the physical trackpad without opening the pad. Lift your fingers, hold **right ⌘** until the cue appears, draw your circle and release the key. Want that circle to do something different in another app? [Give that app its own layout](docs/TOUR.md#4-draw-a-shortcut).
+
+Happy with your layout? Use **Backups…** in the sidebar to [save a copy](docs/GUIDE.md#backups) so you won’t have to redraw your custom symbols on your next Mac.
+
+## About that download… can we keep the Mac awake?
+
+Right-click the arrow and choose **Keep Awake → 30 minutes**. You can let the display go dark while the Mac keeps working.
+
+If you’re guessing how long the download will take, set a five-minute reminder and enable the banner in **Keep Awake** settings. At minute 25, you’ll have a chance to **Add 15 min** without starting over. [See the timer options](docs/TOUR.md#7-keep-a-download-running).
+
+## Did my build finish?
+
+I’d rather see a little dot on the arrow than keep switching back to Terminal to check.
+
+Open **Activity → Test dot** to see how it works. An orange dot appears on the arrow and an entry shows up in Activity. Dismiss the entry with **×**. If the list is empty and you’re in Practice, you’ll see the blue dot again.
+
+To try it with a real command, open **Connect & test…**, copy the five-second example and run it in Terminal. Once you see **Terminal job finished**, replace `sleep 5` with your own command. A failed job turns the dot red.
+
+Only jobs and Apple Shortcuts you [connect to Foldbar](docs/GUIDE.md#terminal) send results. Activity also keeps track of timer reminders and stat alerts. You can snooze those alerts during a meeting and still get the result of your build.
 
 ## Install Foldbar
 
 1. Download [Foldbar 2.9 for Apple silicon](https://github.com/CassioRoos/Foldbar/releases/download/v2.9.0/Foldbar-2.9-macOS-arm64.zip) and double-click the ZIP.
-2. Move **Foldbar.app** to **Applications** and open it. Look beside the clock. Foldbar runs in the menu bar without a Dock icon.
-3. Select **Practice** in the sidebar before experimenting. The first launch defaults to **Live**. Change **At launch** separately to keep practicing after a restart.
-4. Right-click the arrow for settings. Under **Menu Bar**, enable **Open at login** if you want it to start automatically.
+2. Move **Foldbar.app** to **Applications** and open it. Look near the clock for the arrow. Foldbar runs in the menu bar without a Dock icon.
 
-The downloadable app is signed locally with an ad hoc signature. It has no Apple Developer ID signature or notarization. macOS may block it. Read [Apple’s safety guidance](https://support.apple.com/en-us/102445) or build the app from source below. The [release page](https://github.com/CassioRoos/Foldbar/releases/tag/v2.9.0) includes a SHA-256 checksum for checking the download.
-
-## Try a gesture in under a minute
-
-1. In **Practice**, press **Control–Option–G**. Click **Select area** on the on-screen pad. The footer shows what would happen.
-2. Close the pad. In **Trackpad Map**, select **Live**, then **Top 1 → Try**.
-3. Drag a rectangle to capture part of the screen. Press **Esc** to cancel instead.
-
-For a physical gesture, hold **right ⌘** with your fingers off the trackpad. Wait for the cue, touch just to the right of the left strip along the top row, and release the key. The corners belong to the side strips. [See the map and gesture examples](docs/TOUR.md).
+The download is signed locally and hasn’t been notarized by Apple, so macOS may block it. See [Apple’s safety guidance](https://support.apple.com/en-us/102445) or build Foldbar yourself below. You’ll find the SHA-256 checksum on the [release page](https://github.com/CassioRoos/Foldbar/releases/tag/v2.9.0).
 
 ## Build from source
 

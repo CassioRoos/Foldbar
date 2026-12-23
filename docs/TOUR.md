@@ -8,7 +8,7 @@ Start with one icon, one gesture and one useful reading. These screens come from
 
 ## 1. Fold one icon
 
-Right-click the arrow and choose **Menu Bar**. If the button says **Show icons**, click it first. Now hold **⌘** and drag a movable icon in the Mac’s menu bar to the left of the thin divider. Leave the arrow on the right. The picture inside settings shows where things go.
+Right-click the arrow and choose **Foldbar Settings… → Menu Bar**. If the button says **Show icons**, click it first. Now hold **⌘** and drag a movable icon in the Mac’s menu bar to the left of the thin divider. Leave the arrow on the right. The picture inside settings shows where things go.
 
 ![Menu Bar settings showing the foldable group in blue, the divider and the arrow](images/menu-bar.png)
 
