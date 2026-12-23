@@ -10,9 +10,10 @@
 
 ## Engineering
 
+- [Architecture and test map](https://github.com/CassioRoos/Foldbar/blob/main/docs/ARCHITECTURE.md)
 - [Code map, invariants and verification](https://github.com/CassioRoos/Foldbar/blob/main/AGENTS.md)
 - [First code change](https://github.com/CassioRoos/Foldbar/blob/main/CONTRIBUTING.md)
-- [Application entry and event routing](https://github.com/CassioRoos/Foldbar/blob/main/main.swift)
-- [Release source list](https://github.com/CassioRoos/Foldbar/blob/main/sources.sh)
-- [Test groups](https://github.com/CassioRoos/Foldbar/blob/main/test.sh)
+- [Application entry and event routing](https://github.com/CassioRoos/Foldbar/blob/main/Sources/Foldbar/App/main.swift)
+- [Production source selection](https://github.com/CassioRoos/Foldbar/blob/main/scripts/sources.sh)
+- [Test groups](https://github.com/CassioRoos/Foldbar/blob/main/scripts/test.sh)
 - [MIT license](https://github.com/CassioRoos/Foldbar/blob/main/LICENSE)

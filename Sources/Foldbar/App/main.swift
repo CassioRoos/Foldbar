@@ -15,6 +15,7 @@ import ServiceManagement
 @MainActor
 final class Foldbar: NSObject, NSApplicationDelegate, ObservableObject, NSWindowDelegate, NSPopoverDelegate {
     let monitor=Monitor()
+    let updates = UpdateWindow()
     private let dashboard=NSPopover()
     private let reminderBanner=ReminderBanner()
     private let badge=BadgeView(frame:.zero)
@@ -106,6 +107,7 @@ final class Foldbar: NSObject, NSApplicationDelegate, ObservableObject, NSWindow
         engine.onReminderDismiss={ [weak self] in self?.reminderBanner.dismiss() }
         engine.begin(self)
         monitor.start()
+        updates.checker.schedule()
         render()
         updateTimer()
         if !defaults.bool(forKey:"started") {
@@ -242,6 +244,10 @@ final class Foldbar: NSObject, NSApplicationDelegate, ObservableObject, NSWindow
             menu.addItem(keep)
             menu.addItem(withTitle:"Draw a gesture…",action:#selector(Engine.padMenu),keyEquivalent:"").target = engine
             menu.addItem(.separator())
+            if let release = updates.checker.available {
+                menu.addItem(withTitle: "Foldbar \(release.number) available…", action: #selector(UpdateWindow.show), keyEquivalent: "").target = updates
+            }
+            menu.addItem(withTitle: "Check for Updates…", action: #selector(UpdateWindow.checkNow), keyEquivalent: "").target = updates
             for (label,action) in [(folded ? "Show icons" : "Hide icons",#selector(toggle)),
                                    ("Foldbar Settings…",#selector(showPanel)),
                                    ("Menu Bar Settings…",#selector(systemSettings)),

@@ -9,7 +9,8 @@
   <a href="#install-foldbar">How to install</a> ·
   <a href="docs/TOUR.md">Take the screenshot tour</a> ·
   <a href="docs/GUIDE.md">User guide</a> ·
-  <a href="CONTRIBUTING.md">Start coding</a>
+  <a href="CONTRIBUTING.md">Start coding</a> ·
+  <a href="docs/ARCHITECTURE.md">Code map</a>
 </p>
 <p align="center">Apple silicon · macOS 26 · Free under MIT · No account or license key</p>
 
@@ -30,54 +31,6 @@ Close settings and hover over the arrow when you just need a quick peek. If you�
 Right-click the arrow and go to **Foldbar Settings… → Menu Bar** to choose how long the icons stay visible, change the shortcut or turn on **Open at login**. [See the menu bar settings](docs/TOUR.md#1-fold-one-icon).
 
 If that’s all you came for, you’re set. You can even turn off **System Stats → Show in menu bar** to leave just the arrow.
-
-## So, what are those numbers next to the arrow?
-
-After clearing out all those icons, I went ahead and put two things back. 😄
-
-**CPU and RAM** give you a quick idea of how busy your Mac is. Click the numbers to see all 12 readings. If your Mac feels slow and RAM looks high, check **Memory pressure** before you start closing tabs. A Mac can use a lot of memory and still be doing just fine.
-
-[![System Stats with CPU and memory pinned, a menu bar preview and options for graphs and refresh speed](docs/images/stats.png)](docs/TOUR.md#5-see-what-your-mac-is-doing)
-
-Say you’re downloading a big file. Pin **Download** to see the transfer speed, then take it off when you’re done. You can pin up to four readings or have them rotate through the same spot.
-
-You can also [pick your own colors and limits](docs/TOUR.md#6-decide-what-deserves-a-warning) for each reading. Want a heads-up when storage gets low? Turn on an alert for **Storage free** and choose how long it needs to stay low before the arrow lights up.
-
-## What if you could draw a circle to open Notes?
-
-Or draw a check mark to open your favorite app? You get five shapes to start with, and you can draw your own with **Add symbol**.
-
-Open **Trackpad Map** and choose **Practice** in the sidebar. Foldbar starts in **Live** by default, so this lets you try things without launching apps or changing the volume. Set **At launch** to Practice too if you’d like to start there next time.
-
-![Trackpad Map in Practice with the finger marker on the brightness strip and Top 1 selected for editing](docs/images/trackpad.png)
-
-*This is an example layout. Top 1 comes ready to take an area screenshot. The other seven buttons and the symbols are yours to assign.*
-
-Move a finger across the built-in trackpad with the map in front. The white dot follows your finger. Try going all the way into a corner. The left edge controls volume and the right controls brightness, all the way up and down. Click either strip to swap them around or use one for scrolling.
-
-Now click **Circle**, choose **Notes**, and press **Control–Option–G** to open the on-screen Gesture Pad. Draw a circle in the middle. Practice shows you what would open. Switch to **Live** and draw it again to open Notes.
-
-For a screenshot, click **Select area** on the pad in Live and drag a rectangle. Press **Esc** if you change your mind.
-
-You can also use the physical trackpad without opening the pad. Lift your fingers, hold **right ⌘** until the cue appears, draw your circle and release the key. Want that circle to do something different in another app? [Give that app its own layout](docs/TOUR.md#4-draw-a-shortcut).
-
-Happy with your layout? Use **Backups…** in the sidebar to [save a copy](docs/GUIDE.md#backups) so you won’t have to redraw your custom symbols on your next Mac.
-
-## About that download… can we keep the Mac awake?
-
-Right-click the arrow and choose **Keep Awake → 30 minutes**. You can let the display go dark while the Mac keeps working.
-
-If you’re guessing how long the download will take, set a five-minute reminder and enable the banner in **Keep Awake** settings. At minute 25, you’ll have a chance to **Add 15 min** without starting over. [See the timer options](docs/TOUR.md#7-keep-a-download-running).
-
-## Did my build finish?
-
-I’d rather see a little dot on the arrow than keep switching back to Terminal to check.
-
-Open **Activity → Test dot** to see how it works. An orange dot appears on the arrow and an entry shows up in Activity. Dismiss the entry with **×**. If the list is empty and you’re in Practice, you’ll see the blue dot again.
-
-To try it with a real command, open **Connect & test…**, copy the five-second example and run it in Terminal. Once you see **Terminal job finished**, replace `sleep 5` with your own command. A failed job turns the dot red.
-
-Only jobs and Apple Shortcuts you [connect to Foldbar](docs/GUIDE.md#terminal) send results. Activity also keeps track of timer reminders and stat alerts. You can snooze those alerts during a meeting and still get the result of your build.
 
 ## Install Foldbar
 
@@ -114,6 +67,64 @@ If the checksum fails, discard the download. A matching checksum confirms the fi
 
 [ZIP download](https://github.com/CassioRoos/Foldbar/releases/download/v2.9.0/Foldbar-2.9-macOS-arm64.zip) · [Checksums and release notes](https://github.com/CassioRoos/Foldbar/releases/tag/v2.9.0) · [Try folding your first icon](docs/TOUR.md#1-fold-one-icon)
 
+### How do I check for updates?
+
+The 2.9 download needs a manual upgrade first. In the **2.9.1 source build**, right-click the arrow and choose **Check for Updates…**. If you’d like Foldbar to check once a day, turn that on in **Updates…** in the sidebar. You decide when to [download and install a new version](docs/GUIDE.md#software-updates).
+
+## A few things to try next
+
+[Stats](#what-are-those-numbers) · [Gestures](#what-if-you-could-draw-a-circle-to-open-notes) · [Keep Awake](#keep-a-download-running) · [Activity](#did-my-build-finish)
+
+### What are those numbers?
+
+After clearing out all those icons, I went ahead and put two things back. 😄
+
+**CPU and RAM** give you a quick idea of how busy your Mac is. Click the numbers to see all 12 readings. If your Mac feels slow and RAM looks high, check **Memory pressure** before you start closing tabs. A Mac can use a lot of memory and still be doing just fine.
+
+[![System Stats with CPU and memory pinned, a menu bar preview and options for graphs and refresh speed](docs/images/stats.png)](docs/TOUR.md#5-see-what-your-mac-is-doing)
+
+Say you’re downloading a big file. Pin **Download** to see the transfer speed, then take it off when you’re done. You can pin up to four readings or have them rotate through the same spot.
+
+You can also [pick your own colors and limits](docs/TOUR.md#6-decide-what-deserves-a-warning) for each reading. Want a heads-up when storage gets low? Turn on an alert for **Storage free** and choose how long it needs to stay low before the arrow lights up.
+
+### What if you could draw a circle to open Notes?
+
+Or draw a check mark to open your favorite app? You get five shapes to start with, and you can draw your own with **Add symbol**.
+
+Open **Trackpad Map** and choose **Practice** in the sidebar. Foldbar starts in **Live** by default, so this lets you try things without launching apps or changing the volume. Set **At launch** to Practice too if you’d like to start there next time.
+
+![Trackpad Map in Practice with the finger marker on the brightness strip and Top 1 selected for editing](docs/images/trackpad.png)
+
+*This is an example layout. Top 1 comes ready to take an area screenshot. The other seven buttons and the symbols are yours to assign.*
+
+Move a finger across the built-in trackpad with the map in front. The white dot follows your finger. Try going all the way into a corner. The left edge controls volume and the right controls brightness, all the way up and down. Click either strip to swap them around or use one for scrolling.
+
+Now click **Circle**, choose **Notes**, and press **Control–Option–G** to open the on-screen Gesture Pad. Draw a circle in the middle. Practice shows you what would open. Switch to **Live** and draw it again to open Notes.
+
+You can also use the physical trackpad without opening the pad. Lift your fingers, hold **right ⌘** until the cue appears, draw your circle and release the key. Want that circle to do something different in another app? [Give that app its own layout](docs/TOUR.md#4-draw-a-shortcut).
+
+Happy with your layout? Use **Backups…** in the sidebar to [save a copy](docs/GUIDE.md#backups) so you won’t have to redraw your custom symbols on your next Mac.
+
+### Keep a download running
+
+Right-click the arrow and choose **Keep Awake → 30 minutes**. You can let the display go dark while the Mac keeps working.
+
+If you’re guessing how long the download will take, set a five-minute reminder and enable the banner in **Keep Awake** settings. At minute 25, you’ll have a chance to **Add 15 min** without starting over. [See the timer options](docs/TOUR.md#7-keep-a-download-running).
+
+### Did my build finish?
+
+I’d rather see a little dot on the arrow than keep switching back to Terminal to check.
+
+Open **Activity → Test dot** to see how it works. An orange dot appears on the arrow and an entry shows up in Activity. Dismiss the entry with **×**. If the list is empty and you’re in Practice, you’ll see the blue dot again.
+
+To try it with a real command, open **Connect & test…**, copy the five-second example and run it in Terminal. Once you see **Terminal job finished**, replace `sleep 5` with your own command. A failed job turns the dot red.
+
+Only jobs and Apple Shortcuts you [connect to Foldbar](docs/GUIDE.md#terminal) send results. Activity also keeps track of timer reminders and stat alerts. You can snooze those alerts during a meeting and still get the result of your build.
+
+## Want to see how it works?
+
+Pick a feature in the [code map](docs/ARCHITECTURE.md) to find its Swift files and tests. For example, [Layout.swift](Sources/Foldbar/Gestures/Layout.swift) decides whether a touch belongs to a button or a side strip. [LayoutTests.swift](Tests/Gestures/LayoutTests.swift) shows what should happen at the corners.
+
 ## Build from source
 
 Use an Apple silicon Mac with Swift 6.2 and the macOS 26 SDK. Install Apple’s command line tools with `xcode-select --install` if needed. No package manager or third-party dependencies are required.
@@ -132,7 +143,7 @@ Quit any other copy first. Run `./test.sh` for the parallel test suite. It sampl
 
 ## Privacy and compatibility
 
-Foldbar stores preferences on your Mac. It has no analytics or server. Raw touches and chart history stay in memory. The Activity list clears on quit and only receives events from connected sources. Opening a website or launching another app uses that destination’s own privacy settings.
+Foldbar stores preferences on your Mac and has no analytics. A manual or opt-in daily update check contacts GitHub for the latest public release. It sends no settings, gesture data or system readings. Raw touches and chart history stay in memory. The Activity list clears on quit and only receives events from connected sources. Opening a website or launching another app uses that destination’s own privacy settings.
 
 Physical zones depend on an undocumented built-in trackpad interface. Brightness and media control also use undocumented interfaces and can change with macOS updates. The on-screen Gesture Pad works with a mouse. **Page scroll** needs Accessibility access to scroll other apps. Leave that option off if you prefer. Check **Setup Check** for conflicts and [the troubleshooting guide](docs/GUIDE.md#review-and-troubleshooting) for fixes.
 

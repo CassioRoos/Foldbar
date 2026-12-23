@@ -1,6 +1,25 @@
-# Foldbar 2.9 user guide
+# Foldbar user guide
 
 [Home](../README.md) · [Picture tour](TOUR.md) · [First code change](../CONTRIBUTING.md)
+
+## Menu bar
+
+- **Control–Option–B** shows or hides your icon group. You can also click the arrow.
+- Hover for about half a second to preview the icons. In Manual mode this preview closes five seconds after you leave the bar. A click that opens the group keeps it open. The hover timer pauses while settings or the pad is open.
+- With the group visible, hold Command and drag movable icons to the left of the thin divider. Keep the arrow on its right. The picture in Settings is an example.
+- Change shortcut combinations, hover, auto-hide delay and login startup under **Menu Bar**. If a shortcut is in use, free it in the other app and choose **Retry**. Foldbar remembers the combination. If the arrow is out of reach, reopen the installed app in Finder and choose Show icons. Quitting removes the spacer. macOS retains the order of your icons.
+
+## Software updates
+
+Available from version 2.9.1. Right-click the arrow and choose **Check for Updates…** to check now. To view your last result or change the schedule, open **Updates…** in the settings sidebar.
+
+<img src="images/updates.png" width="490" alt="Foldbar update settings showing the installed version, an unchecked daily check option and Check Now">
+
+- **Check automatically every day** starts off. Enabling it checks immediately if a check is due. Foldbar checks again about 24 hours after the last attempt while running, or the next time you open it if a check is overdue.
+- A newer stable version appears in the arrow menu and the sidebar. Open the update window and follow its link to GitHub to review the release notes. Foldbar never downloads or installs a replacement automatically.
+- **To update**, download the DMG, quit the running copy and drag Foldbar into the same Applications folder. Open the new copy and check the installed version. Quit ends active Keep Awake sessions. Save a backup before updating if you want a separate copy of your preferences.
+- **If a check fails**, the last successful check time stays visible. Try Again when you’re online. If GitHub limits requests, wait and retry later.
+- **Privacy.** Checks request the [latest public release](https://api.github.com/repos/CassioRoos/Foldbar/releases/latest) from GitHub. GitHub receives normal connection information, including your IP address. Foldbar sends no app settings, touch data, performance readings or credentials. It stores your choice, check times and the latest release tag locally.
 
 ## System Stats
 
@@ -142,16 +161,9 @@ In Live mode select **Top 1** in the map and click **Try** to close settings and
 
 ## Compatibility
 
-Physical zones use an undocumented macOS 26 trackpad interface. The trackpad stream runs while previewing the focused map or holding the trigger. Foldbar stops processing contacts when both are inactive and allows a short delay for hardware shutdown. The layout, chosen applications and saved custom symbols stay local. The app has no network client. Raw touch sessions are not written to disk.
+Physical zones use an undocumented macOS 26 trackpad interface. The trackpad stream runs while previewing the focused map or holding the trigger. Foldbar stops processing contacts when both are inactive and allows a short delay for hardware shutdown. The layout, chosen applications and saved custom symbols stay local. Raw touch sessions are not written to disk.
 
 The on-screen pad is the fallback if the device is unavailable. Brightness and media control also use undocumented local macOS interfaces. Show Desktop uses Mission Control's desktop launch mode. These integrations may change with operating system updates. Play/Pause needs a compatible player.
-
-## Menu bar
-
-- **Control–Option–B** shows or hides your icon group. You can also click the arrow.
-- Hover for about half a second to preview the icons. In Manual mode this preview closes five seconds after you leave the bar. A click that opens the group keeps it open. The hover timer pauses while settings or the pad is open.
-- With the group visible, hold Command and drag movable icons to the left of the thin divider. Keep the arrow on its right. The picture in Settings is an example.
-- Change shortcut combinations, hover, auto-hide delay and login startup under **Menu Bar**. If a shortcut is in use, free it in the other app and choose **Retry**. Foldbar remembers the combination. If the arrow is out of reach, reopen the installed app in Finder and choose Show icons. Quitting removes the spacer. macOS retains the order of your icons.
 
 ## Backups
 
@@ -217,7 +229,7 @@ Add **Run Shell Script** as the final action of a shortcut you choose and paste 
 
 ## Building from source
 
-Quit any running copy before opening a new build. For a local rebuild on Apple silicon with Swift 6.2 and the macOS 26 SDK, run `./build.sh` in the source directory. This creates a locally signed app in `build/Foldbar.app`. No third-party libraries are required.
+Quit any running copy before opening a new build. For a local rebuild on Apple silicon with Swift 6.2 and the macOS 26 SDK, run `./build.sh` at the repository root. This creates a locally signed app in `build/Foldbar.app`. No third-party libraries are required.
 
 Run `./test.sh` in that directory for parallel tests covering gesture routing, profiles, display fit, alerts, settings recovery, live readings, reminder timing, snoozes and activity. The integration test briefly creates and ends Keep Awake sessions. It uses an isolated event channel.
 

@@ -25,7 +25,7 @@ struct SettingsView:View {
                 HStack(spacing:6) {
                     Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:38,height:38)
                     Text("Foldbar").font(.system(size:18,weight:.bold))
-                    Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.9").font(.caption).foregroundStyle(.secondary)
+                    Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Dev").font(.caption).foregroundStyle(.secondary)
                 }.padding(.bottom,17)
                 ForEach([4,5,0,2,3,1],id:\.self) { i in
                     Button {model.page = i} label:{
@@ -52,6 +52,7 @@ struct SettingsView:View {
                 }.padding(.horizontal,4).padding(.bottom,14)
                 if engine.active {Label(engine.awakeText,systemImage:"cup.and.saucer.fill").font(.caption).foregroundStyle(.green).padding(.leading,6)}
                 BackupSettings(model:model).padding(.horizontal,5)
+                UpdateButton(checker: model.updates.checker, open: model.updates.show)
                 Button("Quit Foldbar") {model.quit()}.buttonStyle(.plain).foregroundStyle(.secondary).padding(8)
             }.padding(.horizontal,12).padding(.top,45).padding(.bottom,15).frame(width:185).background(.quaternary.opacity(0.5))
             Divider()

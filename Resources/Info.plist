@@ -7,8 +7,8 @@
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleExecutable</key><string>Foldbar</string>
   <key>CFBundleIconFile</key><string>Foldbar.icns</string>
-  <key>CFBundleShortVersionString</key><string>2.9</string>
-  <key>CFBundleVersion</key><string>12</string>
+  <key>CFBundleShortVersionString</key><string>2.9.1</string>
+  <key>CFBundleVersion</key><string>13</string>
   <key>LSUIElement</key><true/>
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>NSPrincipalClass</key><string>NSApplication</string>

@@ -2,7 +2,7 @@
 
 [Home](../README.md) · [Download](https://github.com/CassioRoos/Foldbar/releases/download/v2.9.0/Foldbar.dmg) · [Full guide](GUIDE.md)
 
-Start with one icon, one gesture and one useful reading. These screens come from Foldbar 2.9 with sample assignments, readings and events. You can follow the tour without a physical trackpad.
+Start with one icon, one gesture and one useful reading. The examples use sample assignments, readings and events from the 2.9 series. You can follow the tour without a physical trackpad.
 
 [Menu bar](#1-fold-one-icon) · [Gestures](#2-find-your-finger) · [Symbols](#4-draw-a-shortcut) · [Stats](#5-see-what-your-mac-is-doing) · [Timers](#7-keep-a-download-running) · [Activity](#8-read-the-dot) · [Checks](#9-check-and-save-your-layout)
 
@@ -97,5 +97,9 @@ Choose **Connect & test…** to copy a command for your installed app. Run its f
 Run **Setup Check → Check again** after changing shortcuts or moving an assigned app. If two shapes look similar, redraw one and try the library test. When you like the result, use **Backups…** to export your settings.
 
 Keep that file private. It can contain app identifiers and custom drawings. Review destinations before restoring a backup. You can preview the previous settings to undo the latest restore.
+
+## 10. Check for a new version
+
+In Foldbar 2.9.1 or later, right-click the arrow and choose **Check for Updates…**. For a quieter reminder, turn on the daily check in **Updates…**. When a new version is available, the arrow menu shows its version number. [See the update controls](GUIDE.md#software-updates).
 
 [Download Foldbar](https://github.com/CassioRoos/Foldbar/releases/download/v2.9.0/Foldbar.dmg) · [Find a setting](GUIDE.md) · [Make your first code change](../CONTRIBUTING.md)

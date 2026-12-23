@@ -1,0 +1,28 @@
+name: macOS
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check documentation and repository layout
+        run: python3 scripts/check-docs.py
+      - name: Run Swift tests
+        run: ./test.sh
+      - name: Build and verify the macOS bundle
+        run: |
+          ./build.sh
+          plutil -lint build/Foldbar.app/Contents/Info.plist
+          test -x build/Foldbar.app/Contents/Resources/after-job
+          codesign --verify --deep --strict build/Foldbar.app
