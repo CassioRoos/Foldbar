@@ -5,7 +5,7 @@
 <p align="center"><img src="docs/images/folding.png" width="640" alt="Expanded, three blue app icons sit to the left of the divider. Folded, those icons disappear while the arrow, battery, Wi-Fi and clock stay in place."></p>
 
 <p align="center">
-  <a href="https://github.com/CassioRoos/Foldbar/releases/latest"><strong>Download for Mac</strong></a> ·
+  <a href="https://github.com/CassioRoos/Foldbar/releases/download/v2.9.0/Foldbar.dmg"><strong>Download for Mac (.dmg)</strong></a> ·
   <a href="#install-foldbar">How to install</a> ·
   <a href="docs/TOUR.md">Take the screenshot tour</a> ·
   <a href="docs/GUIDE.md">User guide</a> ·
@@ -81,10 +81,38 @@ Only jobs and Apple Shortcuts you [connect to Foldbar](docs/GUIDE.md#terminal) s
 
 ## Install Foldbar
 
-1. Download [Foldbar 2.9 for Apple silicon](https://github.com/CassioRoos/Foldbar/releases/download/v2.9.0/Foldbar-2.9-macOS-arm64.zip) and double-click the ZIP.
-2. Move **Foldbar.app** to **Applications** and open it. Look near the clock for the arrow. Foldbar runs in the menu bar without a Dock icon.
+On an Apple silicon Mac running macOS 26? [**Download Foldbar.dmg**](https://github.com/CassioRoos/Foldbar/releases/download/v2.9.0/Foldbar.dmg) and you’re three steps away.
 
-The download is signed locally and hasn’t been notarized by Apple, so macOS may block it. See [Apple’s safety guidance](https://support.apple.com/en-us/102445) or build Foldbar yourself below. You’ll find the SHA-256 checksum on the [release page](https://github.com/CassioRoos/Foldbar/releases/tag/v2.9.0).
+1. Double-click **Foldbar.dmg** in Downloads.
+2. Drag **Foldbar** onto the **Applications** folder in the window. Once it finishes copying, eject the Foldbar disk in Finder.
+3. Open **Foldbar** from Applications. Look for the little arrow near the clock. You won’t see a Dock icon.
+
+**Already have Foldbar 2.9 from the ZIP?** You’re all set. It’s the same app. For future updates, quit Foldbar from the arrow’s menu before replacing it.
+
+**If macOS blocks the app**, this release is locally signed and hasn’t been notarized by Apple. Review [Apple’s guidance on opening downloaded apps](https://support.apple.com/en-us/102445) before deciding whether to proceed. You can also [build from source](#build-from-source).
+
+<details>
+<summary>Prefer Terminal? Download and verify Foldbar 2.9 with curl</summary>
+
+Paste this block into Terminal. It downloads the same disk image into a temporary folder and checks its SHA-256 checksum before opening it. Finish by dragging Foldbar to Applications as above. You’re never asked to run a downloaded script.
+
+```sh
+(
+  set -e
+  folder=$(mktemp -d)
+  cd "$folder"
+  curl -q -fSL --proto '=https' --proto-redir '=https' -o Foldbar.dmg \
+    https://github.com/CassioRoos/Foldbar/releases/download/v2.9.0/Foldbar.dmg
+  echo '81939a050e8afb7a1b92d3a1ded3ed600601cb6065d176d7aa120b19e0e06df8  Foldbar.dmg' | shasum -a 256 -c -
+  open Foldbar.dmg
+)
+```
+
+If the checksum fails, discard the download. A matching checksum confirms the file matches this release. It doesn’t verify the developer’s identity.
+
+</details>
+
+[ZIP download](https://github.com/CassioRoos/Foldbar/releases/download/v2.9.0/Foldbar-2.9-macOS-arm64.zip) · [Checksums and release notes](https://github.com/CassioRoos/Foldbar/releases/tag/v2.9.0) · [Try folding your first icon](docs/TOUR.md#1-fold-one-icon)
 
 ## Build from source
 

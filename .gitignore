@@ -17,3 +17,7 @@ xcuserdata/
 *.p12
 *.key
 *.mobileprovision
+
+# Release disk images
+*.dmg
+*.dmg.sha256

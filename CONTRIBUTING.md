@@ -62,4 +62,19 @@ If you cloned your fork, run `git push -u origin clarify-map-hint` and open a pu
 - Follow a trackpad button from `Layout.region` in [Layout.swift](Layout.swift) to `Tracker.end` in [GesturePad.swift](GesturePad.swift) and `Engine.launch` in [Controls.swift](Controls.swift).
 - Use the [code map](AGENTS.md) to locate tests. If a feature behaves unexpectedly, include your macOS version, gesture mode and steps to reproduce it in an [issue](https://github.com/CassioRoos/Foldbar/issues).
 
+## Package the drag-to-Applications download
+
+This optional step is for maintainers. The app itself builds without Python. On macOS 26 with Python 3.11 or newer, run these commands from the repository root.
+
+```sh
+./build.sh
+python3 -m venv build/dmg-tools
+build/dmg-tools/bin/python -m pip install dmgbuild==2.0.0
+PATH="$PWD/build/dmg-tools/bin:$PATH" ./packaging/dmg.sh
+```
+
+The [packaging script](packaging/dmg.sh) creates `build/Foldbar.dmg` and `build/Foldbar.dmg.sha256`. To package an existing build, pass the absolute app path and a fresh output directory as the two arguments. It checks the original signature, verifies the disk image, mounts it read-only and checks a temporary copy of the app against the input. It leaves Applications untouched.
+
+Before publishing, open the image in Finder and check the labels, arrow and Applications shortcut. Use the same app bundle for the ZIP. Update the versioned download links and the pinned SHA-256 in the README with each release. Packaging alone does not provide Developer ID signing or notarization.
+
 [Home](README.md) · [Tour](docs/TOUR.md) · [User guide](docs/GUIDE.md)

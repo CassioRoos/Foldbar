@@ -1,6 +1,6 @@
 # A tour of Foldbar
 
-[Home](../README.md) · [Download](https://github.com/CassioRoos/Foldbar/releases/latest) · [Full guide](GUIDE.md)
+[Home](../README.md) · [Download](https://github.com/CassioRoos/Foldbar/releases/download/v2.9.0/Foldbar.dmg) · [Full guide](GUIDE.md)
 
 Start with one icon, one gesture and one useful reading. These screens come from Foldbar 2.9 with sample assignments, readings and events. You can follow the tour without a physical trackpad.
 
@@ -98,4 +98,4 @@ Run **Setup Check → Check again** after changing shortcuts or moving an assign
 
 Keep that file private. It can contain app identifiers and custom drawings. Review destinations before restoring a backup. You can preview the previous settings to undo the latest restore.
 
-[Download Foldbar](https://github.com/CassioRoos/Foldbar/releases/latest) · [Find a setting](GUIDE.md) · [Make your first code change](../CONTRIBUTING.md)
+[Download Foldbar](https://github.com/CassioRoos/Foldbar/releases/download/v2.9.0/Foldbar.dmg) · [Find a setting](GUIDE.md) · [Make your first code change](../CONTRIBUTING.md)
