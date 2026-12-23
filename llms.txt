@@ -1,0 +1,18 @@
+# Foldbar
+
+> Free MIT-licensed native menu bar app for Apple silicon Macs running macOS 26. SwiftUI, AppKit and system frameworks. Build with ./build.sh and test with ./test.sh on macOS.
+
+## Product
+
+- [Overview and installation](https://github.com/CassioRoos/Foldbar/blob/main/README.md)
+- [Screenshot tour](https://github.com/CassioRoos/Foldbar/blob/main/docs/TOUR.md)
+- [Behavior, defaults, permissions and troubleshooting](https://github.com/CassioRoos/Foldbar/blob/main/docs/GUIDE.md)
+
+## Engineering
+
+- [Code map, invariants and verification](https://github.com/CassioRoos/Foldbar/blob/main/AGENTS.md)
+- [First code change](https://github.com/CassioRoos/Foldbar/blob/main/CONTRIBUTING.md)
+- [Application entry and event routing](https://github.com/CassioRoos/Foldbar/blob/main/main.swift)
+- [Release source list](https://github.com/CassioRoos/Foldbar/blob/main/sources.sh)
+- [Test groups](https://github.com/CassioRoos/Foldbar/blob/main/test.sh)
+- [MIT license](https://github.com/CassioRoos/Foldbar/blob/main/LICENSE)

@@ -1,0 +1,11 @@
+#!/bin/zsh -f
+if (( $# == 0 )); then
+    echo "Usage: after-job command [arguments ...]" >&2
+    exit 64
+fi
+"$@"
+result=$?
+signal=job
+if ((result != 0)); then signal=error; fi
+"${0:A:h}/../MacOS/Foldbar" --signal "$signal" || echo "Open Foldbar to receive job signals." >&2
+exit "$result"

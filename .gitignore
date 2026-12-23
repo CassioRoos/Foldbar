@@ -1,0 +1,19 @@
+.DS_Store
+.build/
+build/
+DerivedData/
+*.app/
+*.dSYM/
+*.zip
+*.log
+*.xcuserstate
+xcuserdata/
+.env
+.env.*
+# Backups and local preferences can reveal installed apps and custom gestures.
+*.json
+*.plist
+!Info.plist
+*.p12
+*.key
+*.mobileprovision

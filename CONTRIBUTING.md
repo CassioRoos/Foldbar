@@ -1,0 +1,65 @@
+# Your first Foldbar change
+
+Foldbar is a native Mac app. **SwiftUI** describes the screens. **AppKit** connects those screens to the Mac’s menu bar, windows and menus. Swift source files live side by side in the repo root. You can use any text editor.
+
+## 1. Get a working copy
+
+Use an Apple silicon Mac running macOS 26. Install Apple’s command line tools if needed with `xcode-select --install`. Check the tools in Terminal.
+
+```sh
+swift --version
+xcrun --sdk macosx --show-sdk-version
+```
+
+The development setup uses Swift 6.2 and a macOS 26 SDK. If you plan to send a pull request, fork the repo on GitHub, then use your fork’s URL in the clone command.
+
+```sh
+git clone https://github.com/CassioRoos/Foldbar.git
+cd Foldbar
+git switch -c clarify-map-hint
+./build.sh
+```
+
+The build script draws the icon, copies bundle resources, compiles the files named in [sources.sh](sources.sh) and signs the result locally. Your app is now in **build/Foldbar.app**. Quit another running copy before opening it. Local builds share preferences with other copies of the public app. Export a backup if you want to preserve your setup.
+
+## 2. Change one sentence
+
+Open [Settings.swift](Settings.swift) and find `Touch to preview. Click to edit.` in the array named `notes`. Try replacing it with `Touch the trackpad to preview a zone. Click a tile to edit it.`
+
+The title and helper text both use the selected page number. Search for `notes[model.page]` to see how SwiftUI picks that sentence. Keep the array in its existing order. The sidebar draws the same pages in a different order.
+
+```sh
+./build.sh
+open build/Foldbar.app
+```
+
+Open **Trackpad Map**. Your sentence should fit under the heading. Switch to **Menu Bar** and back to confirm only the intended page changed. Choose **Practice** before testing physical gestures. Quit the app before rebuilding it.
+
+## 3. Check your work
+
+```sh
+./test.sh
+git diff --check
+git diff -- Settings.swift
+```
+
+The tests run in parallel. They compile small Swift programs into a temporary directory, sample your Mac’s live readings and briefly create sleep-prevention sessions. They also run the app with a separate preferences domain and event channel. A successful run finishes with exit code 0. A test failure can print a Swift precondition and a source line. Check the first failure in the affected group.
+
+Tests don’t verify every visual detail. For UI changes, check the result on your Mac and attach a screenshot with example data. Avoid sharing full test logs, personal paths, backups or notifications.
+
+## 4. Share a change
+
+```sh
+git add Settings.swift
+git commit -m "Clarify how to preview and edit a trackpad zone"
+```
+
+If you cloned your fork, run `git push -u origin clarify-map-hint` and open a pull request from that branch. Describe what changed, how someone can reproduce it and which checks you ran. Mention anything you could not test.
+
+## Where to go next
+
+- Follow one click from `Foldbar.clicked` in [main.swift](main.swift) to `openDashboard` and then `Dashboard` in [MonitorUI.swift](MonitorUI.swift).
+- Follow a trackpad button from `Layout.region` in [Layout.swift](Layout.swift) to `Tracker.end` in [GesturePad.swift](GesturePad.swift) and `Engine.launch` in [Controls.swift](Controls.swift).
+- Use the [code map](AGENTS.md) to locate tests. If a feature behaves unexpectedly, include your macOS version, gesture mode and steps to reproduce it in an [issue](https://github.com/CassioRoos/Foldbar/issues).
+
+[Home](README.md) · [Tour](docs/TOUR.md) · [User guide](docs/GUIDE.md)
