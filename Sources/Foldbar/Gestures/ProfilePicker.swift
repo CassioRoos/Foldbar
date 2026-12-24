@@ -47,7 +47,7 @@ struct ProfilePicker:View {
             } message:{Text("This removes the app’s custom layout, including its symbols. The app will use Default.")}
             .alert("Replace the layout for "+engine.selectedProfileName+"?",isPresented:$confirmReset) {
                 Button("Cancel",role:.cancel){}
-                Button("Replace",role:.destructive){engine.layout=engine.defaultLayout}
+                Button("Replace",role:.destructive){engine.resetSelectedProfile()}
             } message:{Text("Copy the current Default layout, including symbols and assignments. This replaces the app’s customizations.")}
             .alert("Couldn’t add that application",isPresented:Binding(get:{!error.isEmpty},set:{if !$0 {error=""}})) {
                 Button("OK"){error=""}

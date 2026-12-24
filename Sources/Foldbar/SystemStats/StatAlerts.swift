@@ -45,16 +45,9 @@ struct StatAlertSettings:Codable,Equatable {
         // List every rule so a missing field inside one is filled as well.
         var base=Self()
         for m in Metric.allCases {base[m]=StatAlertRule()}
-        guard var settings=SavedData.decode(data,filling:base) else {
-            SavedData.setAside(data,key:key,in:defaults)
-            return Self()
-        }
-        if !settings.valid {
-            SavedData.setAside(data,key:key,in:defaults)
-            // Another version may track a reading this one lacks. Keep the rest.
-            settings.rules=settings.rules.filter{Metric(rawValue:$0.key) != nil}
-        }
-        return settings.valid ? settings:Self()
+        let saved=SavedData.recover(data,filling:base,valid:\.valid)
+        if saved?.lost != false {SavedData.setAside(data,key:key,in:defaults)}
+        return saved?.value ?? Self()
     }
 }
 
@@ -65,6 +58,12 @@ extension StatRule {
         var copy=self
         if !mode.bands {copy.mode = .current}
         return copy
+    }
+    // The live number and its short average are the same reading, so switching between
+    // them continues an incident. Other changes to the input or limits start over.
+    func sameAlert(as other:Self)->Bool {
+        func input(_ rule:Self)->ColorRule {rule.alertRule.mode == .average ? .current:rule.alertRule.mode}
+        return input(self)==input(other) && warning==other.warning && critical==other.critical
     }
     func alertLimits(_ m:Metric)->String {
         if mode == .pressure || m == .pressure {return "macOS pressure"}

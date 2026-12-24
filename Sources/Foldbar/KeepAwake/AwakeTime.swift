@@ -52,11 +52,9 @@ struct ReminderSettings:Codable,Equatable {
     }
     static func restore(_ defaults:UserDefaults = .standard)->Self {
         guard let data=defaults.data(forKey:key) else {return Self()}
-        guard let value=SavedData.decode(data,filling:Self()),value.valid else {
-            SavedData.setAside(data,key:key,in:defaults)
-            return Self()
-        }
-        return value
+        let saved=SavedData.recover(data,filling:Self(),valid:\.valid)
+        if saved?.lost != false {SavedData.setAside(data,key:key,in:defaults)}
+        return saved?.value ?? Self()
     }
 }
 

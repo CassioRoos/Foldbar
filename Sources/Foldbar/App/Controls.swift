@@ -224,9 +224,16 @@ import SwiftUI
     }
     func removeSelectedProfile() {
         guard let id=selectedProfileID else {return}
+        undo?.removeAllActions(withTarget:self)
         selectProfile(nil)
         profiles.apps.removeAll{$0.id==id}
         persistProfiles()
+    }
+    // An older undo step must not leak into the fresh layout.
+    func resetSelectedProfile() {
+        guard selectedProfileID != nil else {return}
+        undo?.removeAllActions(withTarget:self)
+        layout=defaultLayout
     }
     func switchProfiles(_ on:Bool) {
         tracker.cancelForModeChange()

@@ -69,9 +69,9 @@ import Foundation
             .init(id: id, layer: layer, frame: CGRect(x: 900, y: y, width: width, height: height))
         }
         func open(_ windows: [FoldState.Window], known: Set<Int> = []) -> Bool {
-            FoldState.menuOpen(windows, since: known, barHeight: 33, screenTops: [0, -1080])
+            FoldState.menuOpen(windows, since: known, bars: [.init(top: 0, height: 33), .init(top: -1080, height: 24)])
         }
-        check(open([window(1)]) && open([window(1, layer: 25, y: 40)]) && open([window(1, y: -1047)]), "Menus and popovers on either display")
+        check(open([window(1)]) && open([window(1, layer: 25, y: 40)]) && open([window(1, y: -1056)]), "Menus and popovers on either display")
         check(!open([window(1)], known: [1]), "An overlay that was already there")
         check(!open([window(1, layer: 25, y: 0, width: 60, height: 44)]) && !open([window(1, layer: 24, y: 0, width: 1728, height: 44)]), "Newly revealed icons are not menus")
         check(!open([window(1, layer: 0)]) && !open([window(1, y: 500)]) && !open([window(1, height: 33)]) && !open([]), "Ordinary windows and the bar itself")

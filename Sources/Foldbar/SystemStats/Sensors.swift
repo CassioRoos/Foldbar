@@ -111,6 +111,17 @@ struct CounterSample:Sendable {
     }
 }
 
+// macOS refreshes its CPU counter about once a second. Reading it again before then
+// brings nothing new, which is not the same as a missing reading.
+struct ProcessorGate:Sendable {
+    private var value:Double?
+    mutating func read(_ next:CounterSample,since old:CounterSample?)->Double? {
+        if let old,next.ticks != nil,next.ticks==old.ticks {return value}
+        value=old.flatMap(next.cpu(since:))
+        return value
+    }
+}
+
 // The driver reports use since anyone last read it. The first value covers an unknown
 // period and a second read within half a second returns 0, so neither is shown.
 struct GraphicsGate:Sendable {
@@ -132,6 +143,7 @@ actor SensorReader {
     private var slowAt = -Double.infinity
     private var cached = Reading()
     private var graphics = GraphicsGate()
+    private var processor = ProcessorGate()
     private static let host = mach_host_self()
     private static let gib = 1073741824.0
     private static func ticks() -> [UInt32]? {
@@ -237,8 +249,8 @@ actor SensorReader {
         if let boot=cached.values[.uptime] {result.values[.uptime]=result.time.timeIntervalSince1970-boot}
         let net=Self.network()
         let next=CounterSample(time:now,ticks:Self.ticks(),traffic:net ?? [:])
+        result.values[.cpu]=processor.read(next,since:baseline)
         if let last=baseline {
-            result.values[.cpu]=next.cpu(since:last)
             if net != nil,let speeds=next.speeds(since:last) {result.values[.down]=speeds.0;result.values[.up]=speeds.1}
         }
         baseline=next

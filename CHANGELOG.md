@@ -24,7 +24,7 @@
 
 - New installs start in Practice. Existing users keep their mode.
 - Shortcuts that use the activation key no longer start gestures. Another key press cancels a hold, and so does a click before the gesture starts.
-- Edge strips need a mainly vertical slide and a fresh touch. Cancelling a slide puts the level back.
+- Edge strips need a mainly vertical slide and a fresh touch. Cancelling or interrupting a slide puts the level back.
 - Tilted symbols are recognized more often, and a square no longer counts as a circle.
 - Assigning, clearing and deleting in Trackpad Map can be undone.
 - Gesture Pad has a Symbols menu for running a symbol without drawing it.
@@ -35,12 +35,14 @@
 **Stats, Activity and backups**
 
 - Download and Upload stay correct after more than 4 GB of traffic. A dash replaces a misleading zero when there’s nothing to compare.
+- CPU use no longer drops out for a moment at the 1-second refresh.
 - GPU use no longer starts with a misleading first value.
-- Alert cooldowns include time asleep, and editing a rule’s timing doesn’t repeat an alert.
+- Alert cooldowns include time asleep, and editing a rule’s timing or switching to a plain color doesn’t repeat an alert.
 - Presets and resets for the bar have an Undo button.
 - Settings from a different version keep every value Foldbar can still read.
 - The battery alert waits until your Mac is on battery power.
 - One missing app no longer blocks a backup, a restore or recovery. Foldbar lists it and leaves it unassigned.
+- Names with emoji or invisible characters no longer block a backup or a restore.
 - A Terminal job you interrupt with Control–C now reports instead of disappearing.
 
 **Updates**

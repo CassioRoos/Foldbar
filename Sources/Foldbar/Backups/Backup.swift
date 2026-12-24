@@ -37,9 +37,11 @@ struct FoldbarBackup:Codable,Equatable {
     private static let marker="installed-app"
     private static let limit=8*1024*1024
 
+    // Emoji and some app names contain invisible joiners and direction marks. Accept those.
+    // Reject control characters and the marks that can reorder the text around a name.
     private static func clean(_ text:String)->Bool {
         !text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty &&
-        !text.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) ||
+        !text.unicodeScalars.contains { $0.properties.generalCategory == .control ||
             (0x202A...0x202E).contains($0.value) || (0x2066...0x2069).contains($0.value) }
     }
     private static func validID(_ id:String)->Bool {

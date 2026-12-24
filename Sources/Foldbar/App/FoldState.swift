@@ -111,11 +111,17 @@ enum FoldState {
     // A menu or popover opened after the reveal hangs just below the menu bar.
     // Menu bar icons are windows too, but they start at the top of the screen. Windows that
     // were already there, such as a permanent overlay, don’t count either.
-    static func menuOpen(_ windows: [Window], since known: Set<Int>, barHeight: CGFloat, screenTops: [CGFloat]) -> Bool {
+    // Every display has its own bar height, for example beside a camera cutout.
+    struct Bar: Equatable {
+        var top: CGFloat
+        var height: CGFloat
+    }
+    static let longestMenu = 120   // Checks, about one a second
+    static func menuOpen(_ windows: [Window], since known: Set<Int>, bars: [Bar]) -> Bool {
         windows.contains { window in
             window.layer >= 24 && window.layer < 500 && !known.contains(window.id) &&
             window.frame.height > 40 && window.frame.width > 40 &&
-            screenTops.contains { ((barHeight - 6)...(barHeight + 24)).contains(window.frame.minY - $0) }
+            bars.contains { (($0.height - 6)...($0.height + 24)).contains(window.frame.minY - $0.top) }
         }
     }
 }

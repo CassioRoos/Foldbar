@@ -283,7 +283,7 @@ struct Interaction {
         if let strip, strip.kind != .off, !vertical {
             // Compare physical distances. The trackpad is about one and a half times as wide as it is tall.
             let across = abs(p.x-first.x)*1.5, along = abs(p.y-first.y)
-            if along >= (strip.kind == .scroll ? 0.008 : 0.018) && along > 2*across {vertical = true}
+            if along >= (strip.kind == .scroll ? 0.008 : 0.018) && along > 1.2*across {vertical = true}
             else if across > 0.06 {cancelled = true}
         }
         if last == nil || Strokes.distance(p,last!) > 0.0015 {

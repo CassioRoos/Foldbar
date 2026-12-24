@@ -16,9 +16,9 @@ struct SnoozeSettings:Codable,Equatable {
     }
     static func restore(_ defaults:UserDefaults = .standard)->Self {
         guard let data=defaults.data(forKey:key) else {return Self()}
-        if let settings=SavedData.decode(data,filling:Self()),settings.valid {return settings}
-        SavedData.setAside(data,key:key,in:defaults)
-        return Self()
+        let saved=SavedData.recover(data,filling:Self(),valid:\.valid)
+        if saved?.lost != false {SavedData.setAside(data,key:key,in:defaults)}
+        return saved?.value ?? Self()
     }
     func end(_ preset:SnoozePreset,from now:Date=Date(),calendar:Calendar = .current)->Date? {
         guard valid else {return nil}
@@ -75,10 +75,9 @@ struct SnoozeSession:Codable {
     static func restore(_ defaults:UserDefaults = .standard,now:Date=Date())->Self? {
         guard let data=defaults.data(forKey:key) else {return nil}
         // Without a readable end time the pause is over. Its guards still apply.
-        if let value=SavedData.decode(data,filling:Self(until:now,guards:[:])),
-           value.until.timeIntervalSince(now)<=8*86400 {return value}
-        SavedData.setAside(data,key:key,in:defaults)
-        return nil
+        let saved=SavedData.recover(data,filling:Self(until:now,guards:[:])){$0.until.timeIntervalSince(now)<=8*86400}
+        if saved?.lost != false {SavedData.setAside(data,key:key,in:defaults)}
+        return saved?.value
     }
 }
 

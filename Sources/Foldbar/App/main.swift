@@ -81,6 +81,7 @@ final class Foldbar: NSObject, NSApplicationDelegate, ObservableObject, NSWindow
     @objc func showAwake() {page = 2;showPanel()}
     private var pointer = FoldState.Pointer()
     private var knownWindows = Set<Int>()
+    private var postponed = 0
     // Set when macOS hides the arrow after an automatic fold. Prevents a loop of retries.
     private var automaticBlocked = false
     private var appearance: NSKeyValueObservation?
@@ -132,6 +133,7 @@ final class Foldbar: NSObject, NSApplicationDelegate, ObservableObject, NSWindow
         }
         monitor.redraw={ [weak self] in self?.drawBar() }
         configureBarFit()
+        rememberWindows()
         monitor.onAlert = { [weak self] message,critical in
             self?.engine.add(critical ? .critical:.warning,detail:message)
         }
@@ -353,8 +355,8 @@ final class Foldbar: NSObject, NSApplicationDelegate, ObservableObject, NSWindow
         }
         setFolded(!folded)
     }
-    // The menu names the exact action, so it never keeps a preview open instead.
-    @objc private func toggleFromMenu() { setFolded(!folded) }
+    // The menu and Settings name the exact action, so they never keep a preview open instead.
+    @objc func toggleFromMenu() { setFolded(!folded) }
     @objc func quit() { NSApp.terminate(nil) }
     @objc func systemSettings() {
         if !NSWorkspace.shared.open(URL(string:"x-apple.systempreferences:com.apple.ControlCenter-Settings.extension")!) {
@@ -541,7 +543,7 @@ final class Foldbar: NSObject, NSApplicationDelegate, ObservableObject, NSWindow
             }
         }
         warning = nil
-        if !value {knownWindows = Set(Self.windows().map(\.id))}
+        if !value {rememberWindows()}
         let under = value && arrow.button?.window?.frame.contains(NSEvent.mouseLocation) == true
         pointer.reset(mustLeave:under)
         folded = value
@@ -593,10 +595,15 @@ final class Foldbar: NSObject, NSApplicationDelegate, ObservableObject, NSWindow
             return .init(id:id,layer:layer,frame:frame)
         }
     }
+    private func rememberWindows() {
+        knownWindows = Set(Self.windows().map(\.id))
+        postponed = 0
+    }
     private func otherMenuOpen()->Bool {
         let top = NSScreen.screens.first?.frame.maxY ?? 0
-        return FoldState.menuOpen(Self.windows(),since:knownWindows,barHeight:max(24,arrow.button?.window?.frame.height ?? 0),
-                                  screenTops:NSScreen.screens.map {top-$0.frame.maxY})
+        return FoldState.menuOpen(Self.windows(),since:knownWindows,bars:NSScreen.screens.map {
+            .init(top:top-$0.frame.maxY,height:max(24,$0.safeAreaInsets.top,$0.frame.maxY-$0.visibleFrame.maxY))
+        })
     }
     private func checkPointer() {
         let p = NSEvent.mouseLocation
@@ -613,8 +620,12 @@ final class Foldbar: NSObject, NSApplicationDelegate, ObservableObject, NSWindow
             defaults.set(true,forKey:"folded")
             updateTimer()
         case .fold:
-            if otherMenuOpen() {pointer.postpone(now:now,by:1,delay:delay)}
-            else {setFolded(true,automatic:true)}
+            if otherMenuOpen() {
+                pointer.postpone(now:now,by:1,delay:delay)
+                postponed += 1
+                // Nobody keeps a menu open this long. Treat it as a permanent overlay.
+                if postponed >= FoldState.longestMenu {rememberWindows()}
+            } else {setFolded(true,automatic:true)}
         case nil: break
         }
     }

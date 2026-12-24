@@ -254,6 +254,14 @@ final class MemoryDefaults:UserDefaults {
         diagonal.lifted = true
         test(diagonal.rollback == nil,"lifting keeps the new level")
         test(slide([.init(x:0.05,y:0.5)]).rollback == nil,"nothing to restore")
+        // Angles from vertical, in physical distance.
+        for (degrees,accepted) in [(0.0,true),(20,true),(35,true),(50,false),(80,false)] {
+            var stroke = slide((0...20).map {
+                let length = Double($0)*0.01, angle = degrees * .pi/180
+                return CGPoint(x:0.02+length*sin(angle)/1.5,y:0.6-length*cos(angle))
+            })
+            test((stroke.change() != nil) == accepted && stroke.cancelled != accepted,"slide at \(degrees) degrees")
+        }
         var scrolling = layout
         scrolling.left.kind = .scroll
         var page = slide([.init(x:0.05,y:0.5),.init(x:0.11,y:0.5)],scrolling)

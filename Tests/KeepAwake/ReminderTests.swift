@@ -86,9 +86,9 @@ private final class MemoryDefaults:UserDefaults {
         saved.set(Data(#"{"banner":false}"#.utf8),forKey:ReminderSettings.key)
         check(ReminderSettings.restore(saved)==ReminderSettings(leadSeconds:0,banner:false),"missing lead uses the default")
         check(saved.data(forKey:copy)==nil,"readable settings need no copy")
-        for text in [#"{"leadSeconds":-5,"banner":false}"#,"not settings"] {
+        for (text,expected) in [(#"{"leadSeconds":-5,"banner":false}"#,ReminderSettings(leadSeconds:0,banner:false)),("not settings",ReminderSettings())] {
             saved.set(Data(text.utf8),forKey:ReminderSettings.key)
-            check(ReminderSettings.restore(saved)==ReminderSettings(),"unreadable settings use defaults")
+            check(ReminderSettings.restore(saved)==expected,"only unreadable settings use defaults")
             check(saved.data(forKey:copy)==Data(text.utf8),"unreadable settings are kept")
         }
         // Backup import decodes this type directly and must still reject a partial file.

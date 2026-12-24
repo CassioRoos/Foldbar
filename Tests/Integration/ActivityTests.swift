@@ -94,6 +94,11 @@ import AppKit
         undo.redo();precondition(engine.layout.symbols.count==count)
         act{engine.assign(Destination(action:.mute),to:.button(1),undo:undo)}
         engine.restoreLayouts(defaultLayout:.initial(),profiles:GestureProfiles());precondition(!undo.canUndo)
+        engine.addProfile(AppProfile(bundleID:"test.undo",name:"Undo",layout:.initial()))
+        act{engine.assign(Destination(action:.mute),to:.button(1),undo:undo)}
+        engine.resetSelectedProfile();precondition(!undo.canUndo && engine.layout.buttons[1].empty)
+        act{engine.assign(Destination(action:.mute),to:.button(1),undo:undo)}
+        engine.removeSelectedProfile();precondition(!undo.canUndo && engine.selectedProfileID==nil)
         print("Passed undo and redo of gesture edits")
         let l=Layout.initial()
         precondition(SetupChecks.keyIssue(.off,.off,warning:"")==nil)

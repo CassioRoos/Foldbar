@@ -4,7 +4,9 @@ if (( $# == 0 )); then
     exit 64
 fi
 # Control-C reaches the command too. Outlive it so an interrupted job still reports.
-trap : INT QUIT
+# A script's background job starts with Control-C ignored. A trap would undo that for
+# the command, so check first by sending the signal to a short-lived shell.
+sh -c 'kill -INT $$' || trap : INT QUIT
 "$@"
 result=$?
 signal=job

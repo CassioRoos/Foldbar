@@ -90,7 +90,35 @@ import AppKit
             rules["Fan speed"]=rules["Storage free"]
             $0["rules"]=rules
         },forKey:StatAlertSettings.key)
-        precondition(StatAlertSettings.restore(d)==alerts && aside(StatAlertSettings.key) != broken)
+        let known=StatAlertSettings.restore(d)
+        precondition(Metric.allCases.allSatisfy{known[$0]==alerts[$0]} && aside(StatAlertSettings.key) != broken)
+        // One unknown value leaves the rest of its group alone.
+        reset()
+        func change(_ group:Any?,_ name:String,_ field:String,_ value:Any)->[String:Any] {
+            var rules=group as! [String:Any],rule=rules[name] as! [String:Any]
+            rule[field]=value
+            rules[name]=rule
+            return rules
+        }
+        alerts[.cpu]=StatAlertRule(trigger:.warning,duration:60,cooldown:900)
+        d.set(try edit(alerts){$0["rules"]=change($0["rules"],"CPU","duration",1800)},forKey:StatAlertSettings.key)
+        var rules=StatAlertSettings.restore(d)
+        precondition(rules[.disk]==alerts[.disk] && rules[.cpu]==alerts[.cpu] && aside(StatAlertSettings.key) != nil)
+        d.set(try edit(alerts){$0["rules"]=change($0["rules"],"CPU","trigger","Emergency")},forKey:StatAlertSettings.key)
+        rules=StatAlertSettings.restore(d)
+        precondition(rules[.disk]==alerts[.disk] && rules[.cpu]==StatAlertRule(trigger:.off,duration:60,cooldown:900))
+        bar.enabled=false
+        d.set(try edit(bar){$0["pins"]=["GPU","Fan speed","Storage free"];$0["interval"]=60},forKey:BarOptions.key)
+        var expected=bar
+        expected.interval=2
+        precondition(BarOptions.restore(d)==expected && aside(BarOptions.key) != nil)
+        ink[.cpu].warning=95
+        ink[.cpu].critical=98
+        d.set(try edit(ink){$0["rules"]=change($0["rules"],"CPU","mode","Rainbow")},forKey:InkSettings.key)
+        let kept=InkSettings.restore(d)
+        precondition(kept[.cpu]==ink[.cpu] && kept.part == .graph && aside(InkSettings.key) != nil)
+        d.set(try edit(snooze){$0["preferred"]="weekend"},forKey:SnoozeSettings.key)
+        precondition(SnoozeSettings.restore(d)==snooze)
         print("Passed filled, damaged and unknown saved stat settings")
     }
     @MainActor private static func layoutUndo(_ d:UserDefaults) throws {
@@ -115,7 +143,7 @@ import AppKit
     }
     // The saved guards show whether an edit forgot a delivered alert.
     @MainActor private static func ruleEdits(_ d:UserDefaults) throws {
-        defer {for key in [StatAlertSettings.key,SnoozeSession.key] {d.removeObject(forKey:key)}}
+        defer {for key in [StatAlertSettings.key,SnoozeSession.key,InkSettings.key] {d.removeObject(forKey:key)}}
         var rules=StatAlertSettings()
         rules[.cpu]=StatAlertRule(trigger:.warning,duration:60,cooldown:300)
         d.set(try JSONEncoder().encode(rules),forKey:StatAlertSettings.key)
@@ -124,6 +152,10 @@ import AppKit
         meter.alerts[.cpu].cooldown=0
         meter.alerts[.cpu].duration=10
         precondition(SnoozeSession.restore(d)?.guards[.cpu]?.latched == true)
+        for mode in [ColorRule.mono,.average,.fixed,.current] {
+            meter.ink[.cpu].mode=mode
+            precondition(SnoozeSession.restore(d)?.guards[.cpu]?.latched == true)
+        }
         meter.alerts[.cpu].trigger = .critical
         precondition(SnoozeSession.restore(d)?.guards.isEmpty == true)
         meter.resumeAlerts()
@@ -188,7 +220,10 @@ import AppKit
         precondition(InkSettings.restore(d)==colors)
         colors[.ram].critical=125
         d.set(try JSONEncoder().encode(colors),forKey:InkSettings.key)
-        precondition(InkSettings.restore(d)[.ram]==Metric.ram.standard && InkSettings.restore(d)[.up]==colors[.up])
+        // Only the impossible limit goes back to its default.
+        let repaired=InkSettings.restore(d)
+        colors[.ram].critical=Metric.ram.standard.critical
+        precondition(repaired==colors)
         print("Passed all 12 color rules, thresholds, scale directions, units, missing values, native colors, migration and persistence")
         // The right edge remains fixed when changing layouts. Test both edges
         // of a notch, negative-origin screens, and restoration on a roomy display.
@@ -244,7 +279,9 @@ import AppKit
         rules[.swap].duration = -1
         precondition(!rules.valid)
         d.set(try JSONEncoder().encode(rules),forKey:StatAlertSettings.key)
-        precondition(StatAlertSettings.restore(d).enabledCount==0)
+        // Only the bad duration goes back to its default. No alert turns off.
+        rules[.swap].duration=StatAlertRule().duration
+        precondition(StatAlertSettings.restore(d)==rules)
         print("Passed display fit, all 12 sustained triggers, sleep, gaps, cooldown, recovery, validation and persistence")
         alertGuards()
         try savedSettings(d)
@@ -274,7 +311,9 @@ import AppKit
         custom.customMinutes=10081
         precondition(!custom.valid && custom.end(.custom)==nil)
         d.set(try JSONEncoder().encode(custom),forKey:SnoozeSettings.key)
-        precondition(SnoozeSettings.restore(d)==snoozeDefaults)
+        // The impossible length goes back to its default. The morning time stays.
+        custom.customMinutes=snoozeDefaults.customMinutes
+        precondition(SnoozeSettings.restore(d)==custom)
         custom.customMinutes=10080
         custom.preferred = .custom
         precondition(custom.valid)
@@ -347,6 +386,10 @@ import AppKit
         let before=CounterSample(time:1,traffic:[1:(wrap-1000,wrap-10)])
         let after=CounterSample(time:3,traffic:[1:(wrap+3000,wrap+90)])
         precondition(after.speeds(since:before)?.0==2000 && after.speeds(since:before)?.1==50)
+        var processor=ProcessorGate()
+        precondition(processor.read(a,since:nil)==nil && processor.read(a,since:a)==nil)
+        precondition(processor.read(b,since:a)==25 && processor.read(b,since:b)==25)
+        precondition(processor.read(CounterSample(time:4),since:b)==nil && processor.read(b,since:nil)==nil)
         var gate=GraphicsGate()
         precondition(gate.read(now:100,{40})==nil && gate.read(now:100.2,{0})==nil)
         precondition(gate.read(now:101,{30})==30 && gate.read(now:101.1,{0})==30 && gate.read(now:134,{12})==12)
@@ -356,7 +399,12 @@ import AppKit
         let first=await reader.sample(gpu:false)
         precondition(first.values[.cpu]==nil && first.values[.gpu]==nil)
         try await Task.sleep(for:.seconds(0.6))
-        let second=await reader.sample(gpu:true)
+        var second=await reader.sample(gpu:true)
+        // The first change of the CPU counter can take a second or more on a busy Mac.
+        for _ in 0..<10 where second.values[.cpu]==nil {
+            try await Task.sleep(for:.seconds(0.3))
+            second=await reader.sample(gpu:true)
+        }
         precondition(second.values[.cpu].map{(0...100).contains($0)} == true)
         precondition(second.values[.ram].map{(0...100).contains($0)} == true)
         let reset=await reader.sample(gpu:false,reset:true)

@@ -22,9 +22,9 @@ struct BarOptions:Codable,Equatable {
     }
     static func restore(_ defaults:UserDefaults = .standard)->BarOptions {
         guard let data=defaults.data(forKey:key) else {return Self()}
-        if let saved=SavedData.decode(data,filling:Self()),saved.valid {return saved}
-        SavedData.setAside(data,key:key,in:defaults)
-        return Self()
+        let saved=SavedData.recover(data,filling:Self(),valid:\.valid)
+        if saved?.lost != false {SavedData.setAside(data,key:key,in:defaults)}
+        return saved?.value ?? Self()
     }
     func cadence(onBattery:Bool)->Int {economical && onBattery ? max(5,interval):interval}
     func displayed(_ index:Int)->[Metric] {style == .cycle ? [pins[index % pins.count]]:pins}
@@ -113,11 +113,7 @@ struct BarOptions:Codable,Equatable {
         didSet {
             if ink != oldValue {
                 for m in Metric.allCases {
-                    let before=oldValue[m].alertRule
-                    let after=ink[m].alertRule
-                    if before.mode != after.mode || before.warning != after.warning || before.critical != after.critical {
-                        timeline.clear(m)
-                    }
+                    if !ink[m].sameAlert(as:oldValue[m]) {timeline.clear(m)}
                 }
                 saveSnooze()
                 if let data=try? JSONEncoder().encode(ink) {defaults.set(data,forKey:InkSettings.key)}

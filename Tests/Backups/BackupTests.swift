@@ -19,6 +19,9 @@ import Foundation
         edited.hold=false
         edited.defaultMinutes=75
         edited.profiles.add(AppProfile(bundleID:"com.example.work",name:"Work",layout:edited.layout))
+        // Names may hold an emoji joiner or a direction mark. The app saves both.
+        edited.layout.symbols.append(SymbolModel(id:UUID().uuidString,name:"👨\u{200D}💻",points:points.reversed(),target:Destination(action:.notes)))
+        edited.profiles.add(AppProfile(bundleID:"com.example.mark",name:"\u{200E}Chat",layout:.initial()))
         edited.colors[.cpu].warning=42
         edited.alerts[.battery].trigger = .critical
         edited.reminder?.leadSeconds=330
@@ -33,6 +36,11 @@ import Foundation
         }
         let decoded=try FoldbarBackup.decode(data,resolve:resolve).settings
         precondition(decoded.schemaVersion==2 && decoded==edited && decoded.changes(from:edited).isEmpty)
+        for name in ["Tab\u{7}","Swap\u{202E}txt","Hide\u{2066}x"] {
+            var unsafe=original
+            unsafe.profiles.add(AppProfile(bundleID:"com.example.unsafe",name:name,layout:.initial()))
+            precondition((try? unsafe.export(resolve:resolve))==nil,"unsafe name")
+        }
         let lines=decoded.changes(from:original).joined(separator:" ")
         for term in ["Top 4","Angle","Add profile","Work","Left edge","75 minutes","CPU","Stat alerts","Keep Awake reminder","5 min 30 sec","Reminder banner","Custom snooze","06:30"] {precondition(lines.contains(term),term)}
         precondition(original.changes(from:decoded).joined().contains("Remove profile"))

@@ -128,7 +128,7 @@ struct SettingsView:View {
                 Spacer()
                 if model.page==4 && !compact {mapControls}
                 if model.page==5 {Button("Open dashboard") {model.openDashboard()}}
-                if model.page==0 {Button(model.folded ? "Show icons" : "Hide icons") {model.toggle()}.buttonStyle(.borderedProminent)}
+                if model.page==0 {Button(model.folded ? "Show icons" : "Hide icons") {model.toggleFromMenu()}.buttonStyle(.borderedProminent)}
             }.frame(minHeight:48)
             if model.page==4 && compact {mapControls}
         }

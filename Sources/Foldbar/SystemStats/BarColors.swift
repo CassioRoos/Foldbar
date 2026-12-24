@@ -157,14 +157,9 @@ struct InkSettings:Codable,Equatable {
             // List every rule so a missing field inside one is filled as well.
             var base=Self()
             for m in Metric.allCases {base[m]=m.standard}
-            if var saved=SavedData.decode(data,filling:base) {
-                if !saved.valid {
-                    SavedData.setAside(data,key:key,in:defaults)
-                    saved.rules=saved.rules.filter{name,rule in Metric(rawValue:name).map(rule.valid) ?? false}
-                }
-                return saved
-            }
-            SavedData.setAside(data,key:key,in:defaults)
+            let saved=SavedData.recover(data,filling:base,valid:\.valid)
+            if saved?.lost != false {SavedData.setAside(data,key:key,in:defaults)}
+            if let saved {return saved.value}
         }
         // Preserve explicit 2.6 overrides. The old default pair gets the new health palette.
         struct Legacy:Decodable {

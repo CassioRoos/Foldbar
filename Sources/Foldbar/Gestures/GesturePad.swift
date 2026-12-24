@@ -252,7 +252,7 @@ struct PadContent: View {
         guard map.listening else {return}
         map.listen(false)
         if trace.inMap {
-            if tracing {gate.block(); end(cancel:true)}
+            if tracing {gate.block(); abandon()}
             trace.inMap = false
         }
         if !hardware {TouchSource.shared.stop()}
@@ -273,7 +273,7 @@ struct PadContent: View {
     var padOpen:Bool {window?.isVisible == true}
     func cancelForModeChange() {
         if gate.since != nil {gate.block()}
-        if tracing {end(cancel:true)}
+        if tracing {abandon()}
         generation += 1
         hud?.orderOut(nil)
         trace.gesture = nil
@@ -283,7 +283,7 @@ struct PadContent: View {
     func enable(_ on:Bool) {
         timer?.invalidate()
         gate.reset()
-        if tracing {end(cancel:true)}
+        if tracing {abandon()}
         if on {schedule(0.075)}
     }
     private func schedule(_ interval:Double) {
@@ -459,6 +459,11 @@ struct PadContent: View {
             hud?.setFrameOrigin(NSPoint(x:screen.visibleFrame.midX-260,y:screen.visibleFrame.midY-168))
         }
         hud?.orderFrontRegardless()
+    }
+    // An interrupted slide puts its level back, just like one the user cancels.
+    private func abandon() {
+        restoreLevel(trace.gesture)
+        end(cancel:true)
     }
     private func end(cancel:Bool) {
         tracing = false
