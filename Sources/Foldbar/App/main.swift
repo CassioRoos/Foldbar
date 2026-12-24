@@ -47,10 +47,10 @@ final class Foldbar: NSObject, NSApplicationDelegate, ObservableObject, NSWindow
             dashboard.behavior = .transient
             dashboard.animates=false
             dashboard.delegate=self
-            dashboard.contentViewController=NSHostingController(rootView:Dashboard(meter:monitor,configure:{ [weak self] in self?.showStats() },activity:{ [weak self] in
+            dashboard.contentViewController=Dashboard(meter:monitor,configure:{ [weak self] in self?.showStats() },activity:{ [weak self] in
                 self?.dashboard.performClose(nil)
                 NSWorkspace.shared.open(URL(fileURLWithPath:"/System/Applications/Utilities/Activity Monitor.app"))
-            }))
+            }).controller()
         }
         monitor.details=true
         NSApp.activate(ignoringOtherApps:true)

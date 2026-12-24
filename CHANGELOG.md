@@ -35,6 +35,7 @@
 **Stats, Activity and backups**
 
 - Download and Upload stay correct after more than 4 GB of traffic. A dash replaces a misleading zero when there’s nothing to compare.
+- The dashboard opens fully below the menu bar. Its top readings were cut off when you clicked the numbers.
 - CPU use no longer drops out for a moment at the 1-second refresh.
 - GPU use no longer starts with a misleading first value.
 - Alert cooldowns include time asleep, and editing a rule’s timing or switching to a plain color doesn’t repeat an alert.

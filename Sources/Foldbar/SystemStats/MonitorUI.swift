@@ -45,6 +45,13 @@ struct Dashboard:View {
     @Environment(\.colorScheme) private var scheme
     let configure:()->Void
     let activity:()->Void
+    // A popover is placed before its content is measured. Without a size it assumes 320 × 320 points,
+    // then grows upward past the top of the screen when the dashboard turns out taller.
+    func controller()->NSViewController {
+        let host=NSHostingController(rootView:self)
+        host.sizingOptions=[.preferredContentSize]
+        return host
+    }
     var body:some View {
         VStack(spacing:11) {
             HStack {

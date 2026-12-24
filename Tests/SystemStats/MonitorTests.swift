@@ -395,6 +395,9 @@ import AppKit
         precondition(gate.read(now:101,{30})==30 && gate.read(now:101.1,{0})==30 && gate.read(now:134,{12})==12)
         precondition(gate.read(now:500,{80})==nil && gate.read(now:501,{nil})==nil && gate.read(now:502,{7})==7)
         precondition(Reading.bytes(125000,bits:true)=="1.0Mb/s")
+        // The dashboard must report its size before it opens, or macOS places it above the screen.
+        let size=await MainActor.run {Dashboard(meter:Monitor(),configure:{},activity:{}).controller().preferredContentSize}
+        precondition(size.width==393 && size.height>500,"dashboard size \(size)")
         let reader=SensorReader()
         let first=await reader.sample(gpu:false)
         precondition(first.values[.cpu]==nil && first.values[.gpu]==nil)
