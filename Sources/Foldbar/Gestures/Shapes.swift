@@ -33,6 +33,15 @@ enum Strokes {
     static func bounds(_ p: [CGPoint]) -> CGRect {
         p.reduce(CGRect.null) { $0.union(CGRect(origin:$1,size:.zero)) }
     }
+    // The longest side of a drawing, used to tell a small slip from an attempt at a symbol.
+    static func extent(_ p: [CGPoint]) -> CGFloat {
+        let r = bounds(p)
+        return r.isNull ? 0 : max(r.width,r.height)
+    }
+    static func turned(_ p: [CGPoint], _ degrees: Double) -> [CGPoint] {
+        let c = cos(degrees*Double.pi/180), s = sin(degrees*Double.pi/180)
+        return p.map { CGPoint(x:$0.x*c-$0.y*s,y:$0.x*s+$0.y*c) }
+    }
     static func fit(_ p: [CGPoint], within size: CGSize, padding: CGFloat) -> [CGPoint] {
         let r = bounds(p)
         if r.isNull { return [] }
@@ -63,21 +72,34 @@ enum Strokes {
         guard let first=s.first, let last=s.last else {return nil}
         if distance(first,last) < 0.4 {
             var turn: CGFloat = 0, variation: CGFloat = 0
+            var cornerX: CGFloat = 0, cornerY: CGFloat = 0
             for i in 1..<s.count {
                 let a = s[i-1], b = s[i]
                 let delta = atan2(b.y-0.5,b.x-0.5) - atan2(a.y-0.5,a.x-0.5)
                 turn += atan2(sin(delta),cos(delta))
-                variation += abs(distance(b,.init(x:0.5,y:0.5))-0.5)
+                let radius = distance(b,.init(x:0.5,y:0.5)), angle = atan2(b.y-0.5,b.x-0.5)
+                variation += abs(radius-0.5)
+                // Four evenly spaced corners add up here. An uneven circle mostly cancels out.
+                cornerX += radius*cos(4*angle)
+                cornerY += radius*sin(4*angle)
             }
-            if (5.25...7.32).contains(abs(turn)), variation/48 < 0.11 { return .circle }
+            variation /= 48
+            let square = variation >= 0.035 && hypot(cornerX,cornerY)/24 >= 0.1
+            if (5.25...7.32).contains(abs(turn)), variation < 0.07, !square { return .circle }
             return nil
         }
-        var best: (CGFloat,Glyph?) = (0.157,nil)
-        for shape in Glyph.allCases where shape != .circle {
-            let t = sample(shape.example)
-            guard distance(first,t.first!) < 0.43, distance(last,t.last!) < 0.43 else { continue }
-            let cost = zip(s,t).reduce(CGFloat.zero) { $0+distance($1.0,$1.1) } / CGFloat(s.count)
-            if cost < best.0 { best = (cost,shape) }
+        // A tilted hand is common on a trackpad. Tilted readings need a closer match.
+        var best: (CGFloat,Glyph?) = (1,nil)
+        for degrees in [0.0,12,-12,20,-20] {
+            let limit = degrees == 0 ? 0.15 : 0.08
+            let s = degrees == 0 ? s : sample(turned(raw,degrees))
+            guard let first=s.first, let last=s.last else {continue}
+            for shape in Glyph.allCases where shape != .circle {
+                let t = sample(shape.example)
+                guard distance(first,t.first!) < 0.43, distance(last,t.last!) < 0.43 else { continue }
+                let cost = zip(s,t).reduce(CGFloat.zero) { $0+distance($1.0,$1.1) } / CGFloat(s.count)
+                if cost < limit, cost/limit < best.0 { best = (cost/limit,shape) }
+            }
         }
         return best.1
     }

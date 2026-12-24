@@ -9,7 +9,57 @@ private actor Results {
     }
 }
 
+// Answers from memory. Nothing in this program contacts GitHub.
+private final class Canned: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var status = 200
+    nonisolated(unsafe) static var body = Data()
+    nonisolated(unsafe) static var redirect: URL?
+    nonisolated(unsafe) static var offline = false
+    nonisolated(unsafe) static var asked: [URLRequest] = []
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        Self.asked.append(request)
+        guard !Self.offline else {
+            client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+            return
+        }
+        let headers = Self.redirect.map { ["Location": $0.absoluteString] }
+        let response = HTTPURLResponse(url: request.url!, statusCode: Self.status, httpVersion: nil, headerFields: headers)!
+        if let target = Self.redirect {
+            client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: target), redirectResponse: response)
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Self.body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    static func latest() async throws -> Release {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [Canned.self]
+        return try await Release.latest(using: config)
+    }
+}
+
 @main enum UpdateTests {
+    // Remove only the suite named here, including the file cfprefsd keeps after its values are gone.
+    static func discard(_ domain: String, _ prefs: UserDefaults) {
+        prefs.removePersistentDomain(forName: domain)
+        CFPreferencesAppSynchronize(domain as CFString)
+        let file = FileManager.default.homeDirectoryForCurrentUser
+            .appending(path: "Library/Preferences/\(domain).plist")
+        try? FileManager.default.removeItem(at: file)
+    }
+
+    @MainActor static func problem(_ prefs: UserDefaults) async throws -> String? {
+        let checker = UpdateChecker(installed: "2.9", defaults: prefs, fetch: Canned.latest)
+        checker.check()
+        try await waitForCheck(checker)
+        return checker.problem
+    }
+
     @MainActor static func waitForCheck(_ checker: UpdateChecker) async throws {
         for _ in 0..<200 where checker.checking { try await Task.sleep(for: .milliseconds(5)) }
         precondition(!checker.checking)
@@ -37,7 +87,32 @@ private actor Results {
 
         let domain = "Foldbar.Updates." + UUID().uuidString
         let prefs = UserDefaults(suiteName: domain)!
-        defer { prefs.removePersistentDomain(forName: domain) }
+        defer { discard(domain, prefs) }
+
+        Canned.body = stable
+        let fetched = try await Canned.latest()
+        precondition(fetched == release && Canned.asked.map(\.url) == [Release.endpoint])
+        precondition(Release.endpoint.absoluteString == "https://api.github.com/repositories/1509336398/releases/latest")
+        for status in [404, 500, 503] {
+            Canned.status = status
+            let text = try await problem(prefs)
+            precondition(text?.hasPrefix("GitHub answered") == true)
+        }
+        Canned.status = 429
+        let limited = try await problem(prefs)
+        precondition(limited?.hasPrefix("GitHub limited") == true)
+        Canned.status = 301
+        Canned.asked = []
+        Canned.redirect = URL(string: "https://example.com/releases/latest")!
+        let redirected = try await problem(prefs)
+        precondition(redirected?.hasPrefix("GitHub answered") == true)
+        precondition(Canned.asked.map(\.url) == [Release.endpoint])
+        Canned.redirect = nil
+        Canned.offline = true
+        let offline = try await problem(prefs)
+        precondition(offline?.hasPrefix("Couldn’t reach GitHub") == true)
+        prefs.removePersistentDomain(forName: domain)
+
         let results = Results()
         let checker = UpdateChecker(installed: "2.9.1", defaults: prefs) { try await results.fetch() }
         checker.schedule()
@@ -76,6 +151,6 @@ private actor Results {
         slow.setAutomatic(false)
         await Task.yield()
         precondition(!slow.checking && slow.latest == nil && slow.problem == nil)
-        print("Passed update checks for stable versions, fixed URLs, failures, retry, opt-in, scheduling, cancellation and relaunch")
+        print("Passed update checks for stable versions, fixed URLs, redirects, failures, retry, opt-in, scheduling, cancellation and relaunch")
     }
 }

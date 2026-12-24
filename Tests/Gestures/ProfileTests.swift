@@ -1,5 +1,16 @@
 import Foundation
 
+// Keeps test settings in memory, so runs leave no preference files behind.
+final class MemoryDefaults:UserDefaults {
+    private var values=[String:Any]()
+    override func object(forKey key:String)->Any? {values[key]}
+    override func data(forKey key:String)->Data? {values[key] as? Data}
+    override func bool(forKey key:String)->Bool {values[key] as? Bool ?? false}
+    override func set(_ value:Any?,forKey key:String) {values[key]=value}
+    override func set(_ value:Bool,forKey key:String) {values[key]=value}
+    override func removeObject(forKey key:String) {values[key]=nil}
+}
+
 @main enum ProfileTests {
     static func main() throws {
         var count=0
@@ -53,6 +64,50 @@ import Foundation
             var badApp=a
             badApp.bundleID=bad
             test(!badApp.valid)
+        }
+        let defaults=MemoryDefaults()
+        let spare=GestureProfiles.key+".unreadable"
+        test(GestureProfiles.restore(defaults)==GestureProfiles())
+        func load(_ change:(inout [String:Any])->Void) throws->(GestureProfiles,Bool) {
+            var json=try JSONSerialization.jsonObject(with:saved) as! [String:Any]
+            change(&json)
+            let data=try JSONSerialization.data(withJSONObject:json)
+            defaults.removeObject(forKey:spare)
+            defaults.set(data,forKey:GestureProfiles.key)
+            let value=GestureProfiles.restore(defaults)
+            let copy=defaults.data(forKey:spare)
+            test(value.valid && (copy==nil || copy==data) && defaults.data(forKey:GestureProfiles.key)==data)
+            return (value,copy != nil)
+        }
+        func edit(_ json:inout [String:Any],_ index:Int,_ change:(inout [String:Any])->Void) {
+            var apps=json["apps"] as! [[String:Any]]
+            change(&apps[index])
+            json["apps"]=apps
+        }
+        test(try load{_ in}==(original,false))
+        test(try load{$0["enabled"]=nil}==(original,false))
+        test(try load{$0["enabled"]=false}.0.enabled==false)
+        var one=original
+        one.apps=[b]
+        test(try load{edit(&$0,0){$0["name"]=nil}}==(one,true))
+        test(try load{edit(&$0,0){$0["bundleID"]="bad id"}}==(one,true))
+        test(try load{edit(&$0,0){$0["layout"]="?"}}==(one,true))
+        one.apps=[a]
+        test(try load{edit(&$0,1){$0["bundleID"]=a.id}}==(one,true))
+        var fixed=original
+        fixed.apps[1].layout.trigger=Layout().trigger
+        test(try load{edit(&$0,1){
+            var layout=$0["layout"] as! [String:Any];layout["trigger"]="F19";$0["layout"]=layout
+        }}==(fixed,true))
+        fixed=original
+        fixed.apps[1].layout.delay=Layout().delay
+        test(try load{edit(&$0,1){
+            var layout=$0["layout"] as! [String:Any];layout["delay"]=nil;$0["layout"]=layout
+        }}==(fixed,false))
+        for junk in ["[]","{\"apps\":3}","nope"] {
+            let data=Data(junk.utf8)
+            defaults.set(data,forKey:GestureProfiles.key)
+            test(GestureProfiles.restore(defaults)==GestureProfiles() && defaults.data(forKey:spare)==data)
         }
         print("Passed \(count) app profile routing, isolation, validation and persistence checks")
     }

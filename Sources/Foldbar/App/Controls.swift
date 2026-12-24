@@ -4,7 +4,7 @@ import SwiftUI
 
 @MainActor final class Keys {
     private var local:Any?
-    private var codes = [UInt32: Int]()
+    private(set) var active = [UInt32:BindingKey]()
     private var previous: (UInt32, TimeInterval)?
     private func dispatch(_ id:UInt32) {
         let now = ProcessInfo.processInfo.systemUptime
@@ -13,7 +13,7 @@ import SwiftUI
         action?(id)
     }
     var handler: EventHandlerRef?
-    var keys = [UInt32:EventHotKeyRef]()
+    private var keys = [BindingKey:EventHotKeyRef]()
     var action: ((UInt32)->Void)?
     func start(_ callback: @escaping (UInt32)->Void) {
         action = callback
@@ -21,7 +21,7 @@ import SwiftUI
         local = NSEvent.addLocalMonitorForEvents(matching:.keyDown) { [weak self] event in
             guard let self, !event.isARepeat,
                   event.modifierFlags.intersection([.command,.option,.control,.shift]) == [.control,.option],
-                  let key = self.codes.first(where: { $0.value == Int(event.keyCode) })?.key else {return event}
+                  let key = self.active.first(where: { $0.value.code == Int(event.keyCode) })?.key else {return event}
             self.dispatch(key)
             return nil
         }
@@ -36,16 +36,19 @@ import SwiftUI
             return noErr
         },1,&kind,Unmanaged.passUnretained(self).toOpaque(),&handler)
     }
-    func bind(_ key:BindingKey, to id:UInt32) -> Bool {
-        codes.removeValue(forKey:id)
-        if let old = keys.removeValue(forKey:id) {UnregisterEventHotKey(old)}
-        guard key != .off else { return true }
-        var newKey: EventHotKeyRef?
-        guard handler != nil, RegisterEventHotKey(UInt32(key.code), UInt32(controlKey|optionKey),
-              EventHotKeyID(signature:0x464f4c44,id:id),GetApplicationEventTarget(),OptionBits(kEventHotKeyExclusive),&newKey) == noErr else {return false}
-        codes[id] = key.code
-        keys[id] = newKey
-        return true
+    // Returns the changes macOS refused. Their previous shortcuts stay registered.
+    func bind(_ wanted:[(id:UInt32,key:BindingKey)]) -> [(id:UInt32,key:BindingKey)] {
+        let result = ShortcutPlan.apply(wanted,over:active,off:.off,claim:{ key,id in
+            var ref: EventHotKeyRef?
+            guard handler != nil, RegisterEventHotKey(UInt32(key.code), UInt32(controlKey|optionKey),
+                  EventHotKeyID(signature:0x464f4c44,id:id),GetApplicationEventTarget(),OptionBits(kEventHotKeyExclusive),&ref) == noErr else {return false}
+            keys[key] = ref
+            return true
+        },release:{ key in
+            if let old = keys.removeValue(forKey:key) {UnregisterEventHotKey(old)}
+        })
+        active = result.active
+        return result.refused
     }
 }
 @MainActor final class Engine: ObservableObject {
@@ -95,10 +98,10 @@ import SwiftUI
     }
     @Published var awakeText = "Off"
     @Published var notices: [Notice] = []
-    @Published var practiceAtLaunch = UserDefaults.standard.bool(forKey:"practiceAtLaunch") {
+    @Published var practiceAtLaunch = StartMode.practice() {
         didSet {defaults.set(practiceAtLaunch,forKey:"practiceAtLaunch")}
     }
-    @Published var practice = UserDefaults.standard.bool(forKey:"practiceAtLaunch") {
+    @Published var practice = StartMode.practice() {
         didSet {
             guard practice != oldValue else {return}
             tracker.cancelForModeChange()
@@ -131,22 +134,79 @@ import SwiftUI
     // Switching foreground apps must never redirect an edit in progress.
     var layout:Layout {
         get {profiles.find(selectedProfileID)?.layout ?? defaultLayout}
-        set {
-            guard newValue.valid,newValue != layout else {return}
-            tracker.cancelForModeChange()
-            if let selectedProfileID {
-                guard let i=profiles.apps.firstIndex(where:{$0.bundleID==selectedProfileID}) else {return}
-                profiles.apps[i].layout=newValue
-                persistProfiles()
-            } else {
-                defaultLayout=newValue
-                persistLayout()
-            }
-            tracker.syncPreview()
+        set {update(newValue,for:selectedProfileID)}
+    }
+    private func layout(for id:String?)->Layout? {
+        id == nil ? defaultLayout : profiles.find(id)?.layout
+    }
+    private func update(_ value:Layout,for id:String?) {
+        guard value.valid,let old=layout(for:id),value != old else {return}
+        tracker.cancelForModeChange()
+        if let id {
+            guard let i=profiles.apps.firstIndex(where:{$0.bundleID==id}) else {return}
+            profiles.apps[i].layout=value
+            persistProfiles()
+        } else {
+            defaultLayout=value
+            persistLayout()
         }
+        tracker.syncPreview()
+    }
+
+    // One-click edits replace a saved choice, so each can be undone. Undo changes only that
+    // choice and keeps any later slider or edge edits.
+    enum Slot:Equatable {case button(Int), symbol(String)}
+    private weak var undo:UndoManager?
+    func assign(_ target:Destination,to slot:Slot,undo manager:UndoManager?) {
+        assign(target,to:slot,profile:selectedProfileID,undo:manager)
+    }
+    private func assign(_ target:Destination,to slot:Slot,profile:String?,undo manager:UndoManager?) {
+        guard var edited=layout(for:profile) else {return}
+        let old:Destination,name:String
+        switch slot {
+        case .button(let i):
+            guard edited.buttons.indices.contains(i) else {return}
+            old=edited.buttons[i];name=Layout.name(i)
+            edited.buttons[i]=target
+        case .symbol(let id):
+            guard let i=edited.symbols.firstIndex(where:{$0.id==id}) else {return}
+            old=edited.symbols[i].target;name=edited.symbols[i].name
+            edited.symbols[i].target=target
+        }
+        guard old != target else {return}
+        update(edited,for:profile)
+        register("Change "+name,manager,profile) {$0.assign(old,to:slot,profile:profile,undo:manager)}
+    }
+    func removeSymbol(_ id:String,undo manager:UndoManager?) {
+        removeSymbol(id,profile:selectedProfileID,undo:manager)
+    }
+    private func removeSymbol(_ id:String,profile:String?,undo manager:UndoManager?) {
+        guard var edited=layout(for:profile),let i=edited.symbols.firstIndex(where:{$0.id==id}),edited.symbols[i].base==nil else {return}
+        let item=edited.symbols.remove(at:i)
+        update(edited,for:profile)
+        register("Delete "+item.name,manager,profile) {$0.insertSymbol(item,at:i,profile:profile,undo:manager)}
+    }
+    private func insertSymbol(_ item:SymbolModel,at i:Int,profile:String?,undo manager:UndoManager?) {
+        guard var edited=layout(for:profile),!edited.symbols.contains(where:{$0.id==item.id}) else {return}
+        edited.symbols.insert(item,at:min(i,edited.symbols.count))
+        update(edited,for:profile)
+        register("Delete "+item.name,manager,profile) {$0.removeSymbol(item.id,profile:profile,undo:manager)}
+    }
+    private func register(_ name:String,_ manager:UndoManager?,_ profile:String?,_ reverse:@escaping @MainActor (Engine)->Void) {
+        guard let manager else {return}
+        undo=manager
+        manager.registerUndo(withTarget:self) { engine in
+            MainActor.assumeIsolated {
+                // Show the profile that changes. A removed profile has nothing left to undo.
+                guard engine.layout(for:profile) != nil else {return}
+                if engine.selectedProfileID != profile {engine.selectProfile(profile)}
+                reverse(engine)
+            }
+        }
+        manager.setActionName(name)
     }
     private func persistLayout() {
-        if let data=try? JSONEncoder().encode(defaultLayout) {defaults.set(data,forKey:"trackpadLayout")}
+        if let data=try? JSONEncoder().encode(defaultLayout) {defaults.set(data,forKey:Layout.key)}
     }
     private func persistProfiles() {
         if let data=try? JSONEncoder().encode(profiles) {defaults.set(data,forKey:GestureProfiles.key)}
@@ -164,9 +224,16 @@ import SwiftUI
     }
     func removeSelectedProfile() {
         guard let id=selectedProfileID else {return}
+        undo?.removeAllActions(withTarget:self)
         selectProfile(nil)
         profiles.apps.removeAll{$0.id==id}
         persistProfiles()
+    }
+    // An older undo step must not leak into the fresh layout.
+    func resetSelectedProfile() {
+        guard selectedProfileID != nil else {return}
+        undo?.removeAllActions(withTarget:self)
+        layout=defaultLayout
     }
     func switchProfiles(_ on:Bool) {
         tracker.cancelForModeChange()
@@ -177,6 +244,8 @@ import SwiftUI
         guard defaultLayout.valid, profiles.valid else {return}
         tracker.cancelForModeChange()
         tracker.dismiss()
+        // An older edit must not change the layout that was just imported.
+        undo?.removeAllActions(withTarget:self)
         selectedProfileID=nil
         self.profiles=profiles
         self.defaultLayout=defaultLayout
@@ -227,13 +296,22 @@ import SwiftUI
         volume = Devices.volume
         brightness = Devices.brightness
     }
-    func setLevel(_ amount:Float,volumeControl:Bool) {
-        guard !practice else {return}
-        let ok = volumeControl ? Devices.setVolume(amount) : Devices.setBrightness(amount)
-        if !ok {
-            feedback(volumeControl ? "Volume unavailable on this output" : "Built-in brightness unavailable")
-        } else if volumeControl {volume = min(1,max(0,amount))}
-        else {brightness = min(1,max(0.05,amount))}
+    @discardableResult func setLevel(_ amount:Float,volumeControl:Bool)->Bool {
+        guard !practice else {return true}
+        if let problem = writeLevel(amount,volumeControl:volumeControl) {feedback(problem);return false}
+        return true
+    }
+    // Returns what went wrong, or nil after macOS accepted the level.
+    func writeLevel(_ amount:Float,volumeControl:Bool)->String? {
+        guard volumeControl ? Devices.setVolume(amount) : Devices.setBrightness(amount) else {
+            return volumeControl ? "Volume unavailable on this output" : "Built-in brightness unavailable"
+        }
+        if volumeControl {
+            volume = min(1,max(0,amount))
+            // A new level is silent while the output is muted, so unmute it like the volume keys do.
+            if amount > 0 && Devices.muted == true && !Devices.setMuted(false) {return "Volume changed · output is still muted"}
+        } else {brightness = min(1,max(0.05,amount))}
+        return nil
     }
     func feedback(_ message:String) {
         if tracker.padOpen {deviceWarning = message}
@@ -244,7 +322,7 @@ import SwiftUI
     var latest: Signal? {notices.first?.kind}
     func begin(_ model:Foldbar) {
         owner = model
-        if defaults.data(forKey:"trackpadLayout") == nil {persistLayout()}
+        if defaults.data(forKey:Layout.key) == nil {persistLayout()}
         keys.start { [weak self] id in
             guard let self else {return}
             if id == 1 {self.owner?.toggle()} else {self.tracker.pad()}
@@ -271,12 +349,15 @@ import SwiftUI
         DistributedNotificationCenter.default().addObserver(self,selector:#selector(received(_:)),name:channel,object:nil,suspensionBehavior:.deliverImmediately)
     }
     func changeKeys() {
-        _ = keys.bind(.off,to:1)
-        _ = keys.bind(.off,to:2)
-        var unavailable=[String]()
-        if !keys.bind(key1,to:1) {unavailable.append(key1.rawValue)}
-        if !keys.bind(key2,to:2) {unavailable.append(key2.rawValue)}
-        keyWarning = unavailable.isEmpty ? "" : unavailable.joined(separator:", ") + " unavailable. Retry or change shortcuts."
+        let refused = keys.bind([(1,key1),(2,key2)])
+        var notes = [String]()
+        for (id,key) in refused {
+            if let kept = keys.active[id] {
+                if id == 1 {key1 = kept} else {key2 = kept}
+                notes.append(key.rawValue+" unavailable. Still using "+kept.rawValue+".")
+            } else {notes.append(key.rawValue+" unavailable. Retry or change shortcuts.")}
+        }
+        keyWarning = notes.joined(separator:" ")
         defaults.set(key1.rawValue,forKey:"barKey")
         defaults.set(key2.rawValue,forKey:"padKey")
     }

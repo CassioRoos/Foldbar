@@ -3,9 +3,19 @@ if (( $# == 0 )); then
     echo "Usage: after-job command [arguments ...]" >&2
     exit 64
 fi
+# Control-C reaches the command too. Outlive it so an interrupted job still reports.
+# A script's background job starts with Control-C ignored. A trap would undo that for
+# the command, so check first by sending the signal to a short-lived shell.
+sh -c 'kill -INT $$' || trap : INT QUIT
 "$@"
 result=$?
 signal=job
 if ((result != 0)); then signal=error; fi
 "${0:A:h}/../MacOS/Foldbar" --signal "$signal" || echo "Open Foldbar to receive job signals." >&2
+# End the way the command did, so a script or loop around this one stops as well.
+trap - INT QUIT
+case $result in
+    130) kill -INT $$ ;;
+    131) kill -QUIT $$ ;;
+esac
 exit "$result"

@@ -8,14 +8,29 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same branch or pull request replaces the run in progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     runs-on: macos-26
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - name: Select the newest Xcode 26
+        run: |
+          newest="$(ls /Applications | grep -E '^Xcode_26(\.[0-9]+)*\.app$' | sort -V | tail -n 1 || true)"
+          if [ -z "$newest" ]; then
+            echo "::error::This runner has no Xcode 26. Foldbar needs Swift 6.2 and the macOS 26 SDK."
+            ls /Applications
+            exit 1
+          fi
+          echo "DEVELOPER_DIR=/Applications/$newest/Contents/Developer" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="/Applications/$newest/Contents/Developer" xcrun swift --version
       - name: Check documentation and repository layout
         run: python3 scripts/check-docs.py
       - name: Run Swift tests
@@ -26,3 +41,4 @@ jobs:
           plutil -lint build/Foldbar.app/Contents/Info.plist
           test -x build/Foldbar.app/Contents/Resources/after-job
           codesign --verify --deep --strict build/Foldbar.app
+          codesign -dv build/Foldbar.app 2>&1 | grep -E 'flags=[^ ]*runtime'

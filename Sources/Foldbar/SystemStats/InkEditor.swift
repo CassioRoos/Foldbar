@@ -102,8 +102,7 @@ struct InkEditor:View {
                             }
                         }.padding(.horizontal,12).background(Color.primary.opacity(0.045),in:RoundedRectangle(cornerRadius:12))
                         if candidate == nil {
-                            Label(metric.lowIsWorse ? "Critical must be below Warning." : "Warning must be below Critical.",systemImage:"exclamationmark.triangle")
-                                .font(.callout).foregroundStyle(.orange)
+                            WarningLabel(metric.lowIsWorse ? "Critical must be below Warning." : "Warning must be below Critical.").font(.callout)
                             Text(metric.percent ? "Use numbers from 0 to 100." : "Enter two nonnegative numbers.").font(.caption)
                         } else if rule.mode.bands && !pressure && metric.percent && !metric.lowIsWorse {
                             Toggle("Fade from critical color to violet at 100%",isOn:$draft[metric].violetPeak)
@@ -157,6 +156,7 @@ struct InkEditor:View {
                         .background(Color.accentColor.opacity(m == metric ? 0.16:0),in:RoundedRectangle(cornerRadius:8))
                         .contentShape(Rectangle())
                 }.buttonStyle(.plain).disabled(candidate==nil).accessibilityLabel(m.rawValue+" · "+r.mode.rawValue)
+                    .accessibilityAddTraits(m == metric ? .isSelected:[])
             }
         }.frame(width:208)
     }
@@ -171,7 +171,8 @@ struct InkEditor:View {
             }
             Spacer()
             Text(meter.text(metric,compact:false)).font(.title2.bold()).monospacedDigit().foregroundStyle(draft.part == .graph ? base:color)
-            Trend(samples:meter.series(metric,limit:24),color:draft.part == .number ? base:color).frame(width:77,height:26)
+            Trend(samples:meter.series(metric,limit:24),color:draft.part == .number ? base:color,
+                  label:metric.rawValue+" chart",summary:meter.trend(metric)).frame(width:77,height:26)
         }.foregroundStyle(base).padding(.horizontal,17).frame(height:75)
             .background(light ? Color(red:0.11,green:0.14,blue:0.19):Color(white:0.91),in:RoundedRectangle(cornerRadius:13))
     }

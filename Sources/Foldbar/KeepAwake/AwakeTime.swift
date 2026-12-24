@@ -51,9 +51,27 @@ struct ReminderSettings:Codable,Equatable {
         return total>0 ? total:nil
     }
     static func restore(_ defaults:UserDefaults = .standard)->Self {
-        guard let data=defaults.data(forKey:key),
-              let value=try? JSONDecoder().decode(Self.self,from:data),value.valid else {return Self()}
-        return value
+        guard let data=defaults.data(forKey:key) else {return Self()}
+        let saved=SavedData.recover(data,filling:Self(),valid:\.valid)
+        if saved?.lost != false {SavedData.setAside(data,key:key,in:defaults)}
+        return saved?.value ?? Self()
+    }
+}
+
+// Time spent under the pointer doesn’t count toward closing the banner.
+struct BannerTimeout {
+    static let grace=3.0
+    private(set) var remaining:Double
+    private var started:Date?
+    init(_ seconds:Double) {remaining=seconds}
+    mutating func start(at now:Date)->Double {
+        started=now
+        return remaining
+    }
+    mutating func pause(at now:Date) {
+        guard let started else {return}
+        remaining=max(Self.grace,remaining-now.timeIntervalSince(started))
+        self.started=nil
     }
 }
 

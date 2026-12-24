@@ -38,10 +38,28 @@ struct LevelStrip:View {
     let level:Float?
     let selected:Bool
     let editable:Bool
+    // Reads the level again, because the volume keys may have changed it since the pad opened.
+    let refresh:()->Float?
     let perform:(CGFloat)->Void
     let pick:()->Void
     @State private var origin:Float?
+    @State private var start:CGPoint?
+    private var adjustable:Bool {!editable && (edge.kind == .volume || edge.kind == .brightness)}
+    private func adjust(_ direction:AccessibilityAdjustmentDirection) {
+        guard let now = refresh() else {perform(0);return}
+        perform(CGFloat(min(1,max(edge.kind == .brightness ? 0.05 : 0,now+(direction == .increment ? 0.0625 : -0.0625)))))
+    }
     var body:some View {
+        if adjustable {
+            strip.accessibilityElement(children:.ignore).accessibilityLabel(edge.kind.rawValue)
+                .accessibilityValue(level.map{"\(Int(round($0*100)))%"} ?? "Unavailable")
+                .accessibilityAdjustableAction(adjust)
+        } else {
+            strip.accessibilityElement(children:.ignore).accessibilityLabel(edge.kind.rawValue + " strip")
+                .accessibilityAddTraits(editable ? .isButton : []).accessibilityAction {if editable {pick()}}
+        }
+    }
+    private var strip:some View {
         GeometryReader { proxy in
             let amount = edge.kind == .off ? 0 : max(0,min(1,level ?? 0))
             let tint = edge.kind == .brightness ? Color.orange : Color.cyan
@@ -70,13 +88,13 @@ struct LevelStrip:View {
             .gesture(DragGesture(minimumDistance:2).onChanged { v in
                 if editable {pick();return}
                 guard edge.kind != .off else {return}
-                if edge.kind == .scroll || level == nil {perform(0);return}
-                guard let level else {return}
-                if origin == nil {origin = level}
-                perform(CGFloat(edge.value(from:origin ?? level,delta:-v.translation.height/max(1,proxy.size.height))))
-            }.onEnded {_ in origin=nil})
-            .accessibilityElement(children:.ignore).accessibilityLabel(edge.kind.rawValue + " strip")
-            .accessibilityAddTraits(.isButton).accessibilityAction {if editable {pick()}}
+                if start != v.startLocation {
+                    start = v.startLocation
+                    origin = edge.kind == .scroll ? nil : refresh()
+                }
+                guard let origin else {perform(0);return}
+                perform(CGFloat(edge.value(from:origin,delta:-v.translation.height/max(1,proxy.size.height))))
+            }.onEnded {_ in origin=nil;start=nil})
         }
     }
 }
@@ -154,11 +172,14 @@ struct Board:View {
     }
     func edge(_ left:Bool) ->some View {
         let e = left ? layout.left : layout.right
-        let level = e.kind == .volume ? engine.volume : engine.brightness
-        return LevelStrip(edge:e,level:level,selected:selected == .edge(left),editable:editable,perform:{v in
+        func current()->Float? {e.kind == .volume ? engine.volume : engine.brightness}
+        return LevelStrip(edge:e,level:current(),selected:selected == .edge(left),editable:editable,refresh:{
+            engine.refreshDevices()
+            return current()
+        },perform:{v in
             guard !hud else {return}
             if e.kind == .scroll {engine.deviceWarning = "Page scroll uses the physical trackpad over the target app."}
-            else if level == nil {engine.deviceWarning = e.kind.rawValue + " unavailable"}
+            else if current() == nil {engine.deviceWarning = e.kind.rawValue + " unavailable"}
             else if engine.practice {engine.deviceWarning = "Practice · " + e.kind.rawValue + " · " + String(Int(round(v*100))) + "%"}
             else {engine.deviceWarning = ""; engine.setLevel(Float(v),volumeControl:e.kind == .volume)}
         },pick:{choose(.edge(left))})
@@ -186,15 +207,20 @@ struct Board:View {
 struct EdgeEditor:View {
     let name:String
     @Binding var edge:Edge
+    // The permission check is slow, so don't repeat it for every slider step.
+    @State private var canScroll = true
+    private func check() {if edge.kind == .scroll {canScroll = Devices.canScroll}}
     var body:some View {
         VStack(spacing:9) {
             HStack {
                 Text(name).font(.headline)
                 Picker(name,selection:$edge.kind) {ForEach(Strip.allCases,id:\.self){Text($0.rawValue).tag($0)}}.labelsHidden().frame(width:145)
                 if edge.kind == .scroll {
-                    if Devices.canScroll {Text("Physical trackpad only").font(.caption).foregroundStyle(.secondary)}
+                    if canScroll {Text("Physical trackpad only").font(.caption).foregroundStyle(.secondary)}
                     else {
                         Button("Needs Accessibility…") {
+                            // Adds Foldbar to the list, so there is an entry to switch on.
+                            Devices.requestScroll()
                             if let url = URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {NSWorkspace.shared.open(url)}
                         }.help("Optional for live page scrolling. Open Accessibility settings.")
                     }
@@ -204,10 +230,13 @@ struct EdgeEditor:View {
             }
             HStack {
                 Text("Sensitivity")
-                Slider(value:$edge.gain,in:0.25...2,step:0.05)
+                Slider(value:$edge.gain,in:0.25...2,step:0.05).accessibilityLabel(name+" sensitivity")
+                    .accessibilityValue(String(format:"%.2f times",edge.gain))
                 Text(String(format:"%.2f×",edge.gain)).monospacedDigit()
             }.disabled(edge.kind == .off)
         }.frame(height:64)
+            .onAppear{check()}.onChange(of:edge.kind){_,_ in check()}
+            .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)){_ in check()}
     }
 }
 

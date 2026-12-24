@@ -15,9 +15,10 @@ struct SnoozeSettings:Codable,Equatable {
         (1...10080).contains(customMinutes) && (0..<24).contains(morningHour) && (0..<60).contains(morningMinute)
     }
     static func restore(_ defaults:UserDefaults = .standard)->Self {
-        guard let data=defaults.data(forKey:key),let settings=try? JSONDecoder().decode(Self.self,from:data),
-              settings.valid else {return Self()}
-        return settings
+        guard let data=defaults.data(forKey:key) else {return Self()}
+        let saved=SavedData.recover(data,filling:Self(),valid:\.valid)
+        if saved?.lost != false {SavedData.setAside(data,key:key,in:defaults)}
+        return saved?.value ?? Self()
     }
     func end(_ preset:SnoozePreset,from now:Date=Date(),calendar:Calendar = .current)->Date? {
         guard valid else {return nil}
@@ -72,10 +73,11 @@ struct SnoozeSession:Codable {
         if let data=try? JSONEncoder().encode(self) {defaults.set(data,forKey:Self.key)}
     }
     static func restore(_ defaults:UserDefaults = .standard,now:Date=Date())->Self? {
-        guard let data=defaults.data(forKey:key),
-              let value=try? JSONDecoder().decode(Self.self,from:data),
-              value.until.timeIntervalSince(now)<=8*86400 else {return nil}
-        return value
+        guard let data=defaults.data(forKey:key) else {return nil}
+        // Without a readable end time the pause is over. Its guards still apply.
+        let saved=SavedData.recover(data,filling:Self(until:now,guards:[:])){$0.until.timeIntervalSince(now)<=8*86400}
+        if saved?.lost != false {SavedData.setAside(data,key:key,in:defaults)}
+        return saved?.value
     }
 }
 
@@ -164,8 +166,7 @@ struct SnoozeEditor:View {
                     Text("min")
                 }
                 if !valid {
-                    Label("Enter a whole number from 1 to 10,080.",systemImage:"exclamationmark.triangle")
-                        .font(.callout).foregroundStyle(.orange)
+                    WarningLabel("Enter a whole number from 1 to 10,080.").font(.callout)
                 }
                 HStack {
                     Text("Tomorrow at")

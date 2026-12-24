@@ -39,7 +39,7 @@ struct UpdateView: View {
                 if checker.checking { ProgressView().controlSize(.small) }
             }
             if let problem = checker.problem {
-                Text(problem).foregroundStyle(.orange)
+                WarningLabel(problem)
             }
             if let release = checker.available, !checker.checking {
                 Text("Read the release notes on GitHub. To update, download the disk image, quit Foldbar and replace it in Applications.")

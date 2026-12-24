@@ -1,51 +1,86 @@
-<p align="center"><img src="docs/images/icon.png" width="80" alt="Foldbar app icon"></p>
+<p align="center"><img src="docs/images/icon.png" width="96" alt="Foldbar app icon"></p>
 <h1 align="center">Foldbar</h1>
-<p align="center"><strong>Collapse the menu bar icons you rarely use. Click the arrow to bring them back.</strong></p>
+<p align="center"><strong>Fold away the menu bar icons you rarely use.<br>One arrow brings them back and tells you when something needs attention.</strong></p>
 
-<p align="center"><img src="docs/images/folding.png" width="640" alt="Expanded, three blue app icons sit to the left of the divider. Folded, those icons disappear while the arrow, battery, Wi-Fi and clock stay in place."></p>
+<p align="center"><img src="docs/images/folding.gif" width="780" alt="Simplified animation. Seven app icons crowd the menu bar. A click on the arrow folds them away. An orange dot appears on the arrow when a build finishes. Another click brings the icons back."></p>
+
+<p align="center"><a href="https://github.com/CassioRoos/Foldbar/releases/download/v2.9.0/Foldbar.dmg"><img src="docs/images/download.svg" width="248" height="52" alt="Download Foldbar for Mac"></a></p>
+
+<p align="center">Free and open source · No account · No analytics · No permissions needed to fold icons<br>
+For Apple silicon Macs on <strong>macOS 26</strong>. <a href="#does-it-work-on-macos-27">macOS 27 isn’t supported yet</a>.</p>
 
 <p align="center">
-  <a href="https://github.com/CassioRoos/Foldbar/releases/download/v2.9.0/Foldbar.dmg"><strong>Download for Mac (.dmg)</strong></a> ·
-  <a href="#install-foldbar">How to install</a> ·
-  <a href="docs/TOUR.md">Take the screenshot tour</a> ·
+  <a href="#install-foldbar">Install</a> ·
+  <a href="#fold-your-first-icon">Fold your first icon</a> ·
+  <a href="docs/TOUR.md">Picture tour</a> ·
   <a href="docs/GUIDE.md">User guide</a> ·
-  <a href="CONTRIBUTING.md">Start coding</a> ·
-  <a href="docs/ARCHITECTURE.md">Code map</a>
+  <a href="#build-from-source">Build it yourself</a>
 </p>
-<p align="center">Apple silicon · macOS 26 · Free under MIT · No account or license key</p>
 
 You know that one app you open once a month, but somehow its icon gets a permanent spot next to the clock?
 
 I had a few of those. I wanted to keep the apps running and tuck their icons away until I needed them. That’s how Foldbar started.
 
-## Let’s clean up your menu bar
+## Fold your first icon
 
-Pick one icon you’d be happy to see a little less often.
+1. Hold the **left ⌘** key and drag an icon to the **left of Foldbar’s divider**, the thin line beside the arrow. If you can’t see the line, right-click the arrow and choose **Show icons**.
+2. Click the arrow. The icon folds away and its app keeps running.
+3. Click again and it’s right there. **Control–Option–B** does the same from the keyboard.
 
-1. Find Foldbar’s arrow near the clock. If you can’t see the thin divider, right-click the arrow and choose **Show icons**.
-2. Hold **⌘** and drag the icon to the **left of the divider**. Leave the arrow on the right, along with anything you want to keep visible.
-3. Click the arrow. Your icon folds away and the app keeps running. Click again and it’s right there.
+Hover over the arrow for a quick peek, or let the icons hide by themselves after a few seconds. If that’s all you came for, you’re set.
 
-Close settings and hover over the arrow when you just need a quick peek. If you’d rather use the keyboard, **Control–Option–B** does the same thing as clicking the arrow.
+## There’s more behind the arrow
 
-Right-click the arrow and go to **Foldbar Settings… → Menu Bar** to choose how long the icons stay visible, change the shortcut or turn on **Open at login**. [See the menu bar settings](docs/TOUR.md#1-fold-one-icon).
+Everything here is optional. Click a picture for the steps.
 
-If that’s all you came for, you’re set. You can even turn off **System Stats → Show in menu bar** to leave just the arrow.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/TOUR.md#4-draw-a-shortcut"><img src="docs/images/trackpad-card.png" alt="Trackpad Map with four buttons along the top and bottom, five symbols in the center and a finger marker on the brightness strip"></a>
+      <h3>Draw a circle to open Notes</h3>
+      <p>Hold right ⌘ and draw on your trackpad to open apps or take a screenshot. Slide along the edges for volume and brightness. New installs start in Practice, where nothing runs until you’re ready.</p>
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/TOUR.md#5-see-what-your-mac-is-doing"><img src="docs/images/stats-card.png" alt="System Stats with CPU and memory pinned among twelve live readings"></a>
+      <h3>See why your Mac feels slow</h3>
+      <p>Pin up to four of 12 live readings, such as CPU, memory pressure or download speed. Pick your own colors and limits, and get a dot when storage runs low.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/TOUR.md#7-keep-a-download-running"><img src="docs/images/keep-awake-card.png" alt="Keep Awake ready to start, with session lengths from one minute to five hours, until stopped, or a custom time"></a>
+      <h3>Let the download finish</h3>
+      <p>Keep your Mac awake for 30 minutes, five hours or until you stop it. A reminder before the end lets you add 15 minutes without starting over.</p>
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/TOUR.md#8-read-the-dot"><img src="docs/images/activity-card.png" alt="Activity listing a finished Terminal job, a finished shortcut and a Keep Awake reminder"></a>
+      <h3>Know when your build is done</h3>
+      <p>Put one command in front of a Terminal job and a dot appears on the arrow when it finishes. The dot is orange when it worked and red when it failed.</p>
+    </td>
+  </tr>
+</table>
 
 ## Install Foldbar
 
-On an Apple silicon Mac running macOS 26? [**Download Foldbar.dmg**](https://github.com/CassioRoos/Foldbar/releases/download/v2.9.0/Foldbar.dmg) and you’re three steps away.
+1. [**Download Foldbar.dmg**](https://github.com/CassioRoos/Foldbar/releases/download/v2.9.0/Foldbar.dmg) and double-click it.
+2. Drag **Foldbar** onto the **Applications** folder in the window.
+3. Open **Foldbar** from Applications and look for the little arrow near the clock. There’s no Dock icon.
 
-1. Double-click **Foldbar.dmg** in Downloads.
-2. Drag **Foldbar** onto the **Applications** folder in the window. Once it finishes copying, eject the Foldbar disk in Finder.
-3. Open **Foldbar** from Applications. Look for the little arrow near the clock. You won’t see a Dock icon.
+**macOS will normally block the first launch.** Foldbar isn’t notarized by Apple yet, so your Mac can’t check who made it. If you’re happy to go ahead:
 
-**Already have Foldbar 2.9 from the ZIP?** You’re all set. It’s the same app. For future updates, quit Foldbar from the arrow’s menu before replacing it.
+1. Open Foldbar once and close the warning.
+2. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to the message about Foldbar.
+3. Confirm with **Open**. macOS may ask for your password.
 
-**If macOS blocks the app**, this release is locally signed and hasn’t been notarized by Apple. Review [Apple’s guidance on opening downloaded apps](https://support.apple.com/en-us/102445) before deciding whether to proceed. You can also [build from source](#build-from-source).
+Apple explains this in [Safely open apps on your Mac](https://support.apple.com/en-us/102445). You may need to do it again after an update. If you’d rather not, you can [build from source](#build-from-source).
+
+> [!NOTE]
+> **These pages describe 2.9.1**, which isn’t released yet. The 2.9 download looks a little different and starts gestures in **Live**. The [changelog](CHANGELOG.md) lists what changed.
 
 <details>
-<summary>Prefer Terminal? Download and verify Foldbar 2.9 with curl</summary>
+<summary><strong>Prefer Terminal?</strong> Download and verify Foldbar 2.9 with curl</summary>
+
+<br>
 
 Paste this block into Terminal. It downloads the same disk image into a temporary folder and checks its SHA-256 checksum before opening it. Finish by dragging Foldbar to Applications as above. You’re never asked to run a downloaded script.
 
@@ -65,69 +100,46 @@ If the checksum fails, discard the download. A matching checksum confirms the fi
 
 </details>
 
-[ZIP download](https://github.com/CassioRoos/Foldbar/releases/download/v2.9.0/Foldbar-2.9-macOS-arm64.zip) · [Checksums and release notes](https://github.com/CassioRoos/Foldbar/releases/tag/v2.9.0) · [Try folding your first icon](docs/TOUR.md#1-fold-one-icon)
+<details>
+<summary><strong>Already have Foldbar?</strong> Update it</summary>
 
-### How do I check for updates?
+<br>
 
-The 2.9 download needs a manual upgrade first. In the **2.9.1 source build**, right-click the arrow and choose **Check for Updates…**. If you’d like Foldbar to check once a day, turn that on in **Updates…** in the sidebar. You decide when to [download and install a new version](docs/GUIDE.md#software-updates).
+Quit Foldbar from the arrow’s menu, then drag the new copy into Applications. If you have 2.9 from the ZIP, it’s the same app as the disk image.
 
-## A few things to try next
+The 2.9 download can’t check for updates. From 2.9.1 on, right-click the arrow and choose **Check for Updates…**, or turn on a daily check in **Updates…**. You decide when to [download and install a new version](docs/GUIDE.md#software-updates).
 
-[Stats](#what-are-those-numbers) · [Gestures](#what-if-you-could-draw-a-circle-to-open-notes) · [Keep Awake](#keep-a-download-running) · [Activity](#did-my-build-finish)
+If **Page scroll** stops working after an update, remove Foldbar under **System Settings → Privacy & Security → Accessibility** and add it again. macOS may treat the updated copy as a different app.
 
-### What are those numbers?
+</details>
 
-After clearing out all those icons, I went ahead and put two things back. 😄
+[ZIP download](https://github.com/CassioRoos/Foldbar/releases/download/v2.9.0/Foldbar-2.9-macOS-arm64.zip) · [Checksums and release notes](https://github.com/CassioRoos/Foldbar/releases/tag/v2.9.0)
 
-**CPU and RAM** give you a quick idea of how busy your Mac is. Click the numbers to see all 12 readings. If your Mac feels slow and RAM looks high, check **Memory pressure** before you start closing tabs. A Mac can use a lot of memory and still be doing just fine.
+## Good questions
 
-[![System Stats with CPU and memory pinned, a menu bar preview and options for graphs and refresh speed](docs/images/stats.png)](docs/TOUR.md#5-see-what-your-mac-is-doing)
+### Does it work on macOS 27?
 
-Say you’re downloading a big file. Pin **Download** to see the transfer speed, then take it off when you’re done. You can pin up to four readings or have them rotate through the same spot.
+Not yet. Folding relies on a very wide menu bar item that macOS 27 drops, and trackpad gestures only work on macOS 26. If you rely on Foldbar, please stay on macOS 26 for now.
 
-You can also [pick your own colors and limits](docs/TOUR.md#6-decide-what-deserves-a-warning) for each reading. Want a heads-up when storage gets low? Turn on an alert for **Storage free** and choose how long it needs to stay low before the arrow lights up.
+### What does it send over the internet?
 
-### What if you could draw a circle to open Notes?
+Only update checks, and only if you ask for one or turn on the daily check. They contact GitHub for the latest public release and send no settings, gesture data or system readings. Your preferences stay on your Mac. Raw touches and chart history stay in memory, and the Activity list clears on quit.
 
-Or draw a check mark to open your favorite app? You get five shapes to start with, and you can draw your own with **Add symbol**.
+### Which permissions does it need?
 
-Open **Trackpad Map** and choose **Practice** in the sidebar. Foldbar starts in **Live** by default, so this lets you try things without launching apps or changing the volume. Set **At launch** to Practice too if you’d like to start there next time.
+None for folding, stats or Keep Awake. **Page scroll** needs Accessibility access to scroll other apps, so leave that option off if you prefer. The screenshot action may make macOS ask for Screen Recording permission.
 
-![Trackpad Map in Practice with the finger marker on the brightness strip and Top 1 selected for editing](docs/images/trackpad.png)
+### Does it read my Terminal or notifications?
 
-*This is an example layout. Top 1 comes ready to take an area screenshot. The other seven buttons and the symbols are yours to assign.*
+No. A Terminal job or Apple Shortcut reports only after you [connect it to Foldbar](docs/GUIDE.md#terminal), and it sends only “finished” or “failed”, never the command or its output. Foldbar doesn’t read other apps’ notifications either. Any program running on your Mac that knows Foldbar’s event channel can add a “finished” or “failed” entry. It can’t add its own text.
 
-Move a finger across the built-in trackpad with the map in front. The white dot follows your finger. Try going all the way into a corner. The left edge controls volume and the right controls brightness, all the way up and down. Click either strip to swap them around or use one for scrolling.
+### Could a macOS update break something?
 
-Now click **Circle**, choose **Notes**, and press **Control–Option–G** to open the on-screen Gesture Pad. Draw a circle in the middle. Practice shows you what would open. Switch to **Live** and draw it again to open Notes.
-
-You can also use the physical trackpad without opening the pad. Lift your fingers, hold **right ⌘** until the cue appears, draw your circle and release the key. Want that circle to do something different in another app? [Give that app its own layout](docs/TOUR.md#4-draw-a-shortcut).
-
-Happy with your layout? Use **Backups…** in the sidebar to [save a copy](docs/GUIDE.md#backups) so you won’t have to redraw your custom symbols on your next Mac.
-
-### Keep a download running
-
-Right-click the arrow and choose **Keep Awake → 30 minutes**. You can let the display go dark while the Mac keeps working.
-
-If you’re guessing how long the download will take, set a five-minute reminder and enable the banner in **Keep Awake** settings. At minute 25, you’ll have a chance to **Add 15 min** without starting over. [See the timer options](docs/TOUR.md#7-keep-a-download-running).
-
-### Did my build finish?
-
-I’d rather see a little dot on the arrow than keep switching back to Terminal to check.
-
-Open **Activity → Test dot** to see how it works. An orange dot appears on the arrow and an entry shows up in Activity. Dismiss the entry with **×**. If the list is empty and you’re in Practice, you’ll see the blue dot again.
-
-To try it with a real command, open **Connect & test…**, copy the five-second example and run it in Terminal. Once you see **Terminal job finished**, replace `sleep 5` with your own command. A failed job turns the dot red.
-
-Only jobs and Apple Shortcuts you [connect to Foldbar](docs/GUIDE.md#terminal) send results. Activity also keeps track of timer reminders and stat alerts. You can snooze those alerts during a meeting and still get the result of your build.
-
-## Want to see how it works?
-
-Pick a feature in the [code map](docs/ARCHITECTURE.md) to find its Swift files and tests. For example, [Layout.swift](Sources/Foldbar/Gestures/Layout.swift) decides whether a touch belongs to a button or a side strip. [LayoutTests.swift](Tests/Gestures/LayoutTests.swift) shows what should happen at the corners.
+Yes. Trackpad zones, brightness and media control use undocumented macOS interfaces, which can change. The on-screen Gesture Pad works with a mouse. If something stops working, open **Setup Check** or see [the troubleshooting guide](docs/GUIDE.md#review-and-troubleshooting).
 
 ## Build from source
 
-Use an Apple silicon Mac with Swift 6.2 and the macOS 26 SDK. Install Apple’s command line tools with `xcode-select --install` if needed. No package manager or third-party dependencies are required.
+Foldbar is written in Swift with no third-party dependencies. You need an Apple silicon Mac with Swift 6.2 and the macOS 26 SDK. If the command line tools are missing, run `xcode-select --install`.
 
 ```sh
 git clone https://github.com/CassioRoos/Foldbar.git
@@ -136,16 +148,12 @@ cd Foldbar
 open build/Foldbar.app
 ```
 
-Quit any other copy first. Run `./test.sh` for the parallel test suite. It samples live system readings and briefly starts and stops Keep Awake sessions.
+Quit any other copy first. Run `./test.sh` for the tests. They read live system sensors and briefly start and stop Keep Awake.
 
-- **New to Swift?** Follow [your first code change](CONTRIBUTING.md) from editing one label to checking the result.
-- **Working with an AI assistant?** Start with [AGENTS.md](AGENTS.md) for code paths, constraints and verification steps. [llms.txt](llms.txt) indexes the docs.
-
-## Privacy and compatibility
-
-Foldbar stores preferences on your Mac and has no analytics. A manual or opt-in daily update check contacts GitHub for the latest public release. It sends no settings, gesture data or system readings. Raw touches and chart history stay in memory. The Activity list clears on quit and only receives events from connected sources. Opening a website or launching another app uses that destination’s own privacy settings.
-
-Physical zones depend on an undocumented built-in trackpad interface. Brightness and media control also use undocumented interfaces and can change with macOS updates. The on-screen Gesture Pad works with a mouse. **Page scroll** needs Accessibility access to scroll other apps. Leave that option off if you prefer. Check **Setup Check** for conflicts and [the troubleshooting guide](docs/GUIDE.md#review-and-troubleshooting) for fixes.
+- **New to Swift?** [Your first code change](CONTRIBUTING.md) goes from editing one label to checking the result.
+- **Looking for a feature?** The [code map](docs/ARCHITECTURE.md) links each one to its Swift files and tests.
+- **Working with an AI assistant?** Start with [AGENTS.md](AGENTS.md). [llms.txt](llms.txt) indexes the docs.
+- **Found a security problem?** Please [report it privately](SECURITY.md).
 
 ## License
 

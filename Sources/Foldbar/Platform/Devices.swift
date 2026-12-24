@@ -30,9 +30,12 @@ import Darwin
     }
     // Optional page scrolling is the only action that posts system input.
     // Never request access at startup or forward the held trigger modifier.
+    // This check takes several milliseconds, so keep the answer for a whole gesture.
     static var canScroll:Bool { CGPreflightPostEventAccess() }
+    // Shows the system prompt. Call it only from a button the user pressed.
+    static func requestScroll() { _ = CGRequestPostEventAccess() }
     static func scroll(_ pixels:Int32) -> Bool {
-        guard pixels != 0, canScroll,
+        guard pixels != 0,
               let event = CGEvent(scrollWheelEvent2Source:nil,units:.pixel,wheelCount:1,wheel1:pixels,wheel2:0,wheel3:0) else {return false}
         event.flags = []
         event.post(tap:.cghidEventTap)
@@ -70,6 +73,7 @@ import Darwin
     static var muted:Bool? { property(kAudioDevicePropertyMute).map { $0 != 0 } }
     static func toggleMute()->Bool {
         guard let muted else {return false}
-        return property(kAudioDevicePropertyMute,write:muted ? 0 : 1) != nil
+        return setMuted(!muted)
     }
+    static func setMuted(_ on:Bool)->Bool { property(kAudioDevicePropertyMute,write:on ? 1 : 0) != nil }
 }

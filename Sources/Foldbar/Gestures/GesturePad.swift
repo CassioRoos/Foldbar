@@ -49,6 +49,9 @@ struct DrawArea:View {
                 drew = false
                 finished(points)
             })
+        .accessibilityElement(children:.ignore)
+        .accessibilityLabel("Drawing area")
+        .accessibilityHint(practice ? "Click and drag to draw a symbol." : "Click and drag to draw a symbol, or choose one from the Symbols menu.")
     }
 }
 
@@ -92,7 +95,9 @@ struct PadContent: View {
         if engine.practice {message = "Practice · " + label + " → " + target.title;return}
         if target.empty {message = label + " is unassigned. Choose Edit Map to assign it."; return}
         if target.action == .playPad && target.app == nil {message = "Gesture Pad is already open.";return}
-        if ![.louder,.quieter,.brighter,.dimmer,.playback,.mute].contains(target.action) {tracker.dismiss()}
+        if ![.louder,.quieter,.brighter,.dimmer,.playback,.mute].contains(target.action) {
+            tracker.dismiss(returnFocus:target.app == nil && !target.action.opensApp)
+        }
         engine.launch(target)
     }
     var body:some View {
@@ -102,7 +107,7 @@ struct PadContent: View {
                 Text(profileName).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 Spacer()
                 ModePicker(engine:engine)
-                Button("Edit Map…") { tracker.dismiss(); engine.selectProfile(profileID); engine.owner?.showMap() }
+                Button("Edit Map…") { tracker.dismiss(returnFocus:false); engine.selectProfile(profileID); engine.owner?.showMap() }
                 Button("Close") { tracker.dismiss() }.keyboardShortcut(.cancelAction)
             }
             Board(engine:engine,overrideLayout:layout,choose:{ z in
@@ -111,7 +116,16 @@ struct PadContent: View {
                 if let s = layout.match(path) {run(s.target,label:s.name)}
                 else {message = "No match. Try a larger, clearer shape."}
             }).frame(height:344)
-            Text(engine.deviceWarning.isEmpty ? message : engine.deviceWarning).font(.callout).foregroundStyle(.secondary)
+            HStack {
+                Text(engine.deviceWarning.isEmpty ? message : engine.deviceWarning).font(.callout).foregroundStyle(.secondary)
+                Spacer()
+                // Symbols also work without drawing, from the keyboard or VoiceOver.
+                Menu("Symbols") {
+                    ForEach(layout.symbols) { s in
+                        Button(s.name+" · "+s.target.title) {run(s.target,label:s.name)}
+                    }
+                }.fixedSize().accessibilityHint("Runs a symbol without drawing it.")
+            }
         }.padding(20).frame(width:620)
             .onChange(of:engine.practice) { _,on in
                 message = on ? "Practice · Actions are paused." : "Live · Your assignments are active."
@@ -122,8 +136,7 @@ struct PadContent: View {
 @MainActor final class Tracker:NSObject,NSWindowDelegate {
     weak var engine:Engine?
     private var timer:Timer?
-    private var since:TimeInterval?
-    private var blocked = false
+    private var gate = HoldGate()
     private var tracing = false
     let trace = Trace()
     let map = LiveMap()
@@ -131,6 +144,9 @@ struct PadContent: View {
     private var healthCheck:DispatchWorkItem?
     private var attemptingRecovery=false
     private var holdingProfileID:String?
+    // After a failed stream, holds use the pointer right away and try the trackpad again later.
+    private var pointerUntil:TimeInterval = 0
+    private var warned=false
 
     override init(){
         super.init()
@@ -144,7 +160,8 @@ struct PadContent: View {
     }
     func resumeFromSleep() {
         // A modifier already held through wake must be released before the next gesture.
-        blocked=true
+        gate.block()
+        pointerUntil=0
         suspended=false
         syncPreview()
     }
@@ -154,7 +171,8 @@ struct PadContent: View {
     private func reconnect() {
         cancelForModeChange()
         pausePreview()
-        TouchSource.shared.reset()
+        pointerUntil=0
+        TouchSource.shared.rebuild()
         syncPreview()
     }
     private func checkStream(after delay:TimeInterval) {
@@ -163,19 +181,31 @@ struct PadContent: View {
             guard let self,!self.suspended,self.hardware || self.map.listening else {return}
             if TouchSource.shared.live {
                 self.attemptingRecovery=false
+                self.pointerUntil=0
                 self.checkStream(after:3)
             } else {self.streamFailed()}
         }
         healthCheck=check
         DispatchQueue.main.asyncAfter(deadline:.now()+delay,execute:check)
     }
-    private func streamFailed() {
+    private func streamFailed(released:Bool=false) {
+        // Nothing was drawn yet, so the same hold can continue with the pointer.
+        if !released && tracing && hardware && trace.gesture?.zone == nil {
+            hardware=false
+            dropStream()
+            usePointer()
+            return
+        }
         let wasDrawing=hardware
-        cancelForModeChange()
+        if released {end(cancel:true)} else {cancelForModeChange()}
+        dropStream()
+        if wasDrawing && !warned {warned=true;flash("Trackpad unavailable · try Gesture Pad")}
+    }
+    private func dropStream() {
         healthCheck?.cancel()
         map.listen(false)
-        TouchSource.shared.reset()
-        if wasDrawing {flash("Trackpad unavailable · try Gesture Pad")}
+        TouchSource.shared.rebuild()
+        pointerUntil=ProcessInfo.processInfo.systemUptime+60
         guard previewRequested else {return}
         if attemptingRecovery {
             map.issue="Trackpad unavailable"
@@ -186,6 +216,14 @@ struct PadContent: View {
         let retry=DispatchWorkItem { [weak self] in self?.syncPreview() }
         healthCheck=retry
         DispatchQueue.main.asyncAfter(deadline:.now()+0.8,execute:retry)
+    }
+    // A Mac without a usable trackpad hears about it once. Later holds just use the pointer.
+    private func usePointer() {
+        trace.physical=false
+        trace.inMap=false
+        trace.message=(practice ? "Practice · " : "") + (warned ? "Pointer mode · draw, then release the key" : "Trackpad unavailable · draw with the pointer")
+        warned=true
+        present()
     }
 
     // One device callback feeds both the read-only map and deliberate holds.
@@ -214,7 +252,7 @@ struct PadContent: View {
         guard map.listening else {return}
         map.listen(false)
         if trace.inMap {
-            if tracing {blocked = true; end(cancel:true)}
+            if tracing {gate.block(); abandon()}
             trace.inMap = false
         }
         if !hardware {TouchSource.shared.stop()}
@@ -226,10 +264,16 @@ struct PadContent: View {
     private var hardware = false
     private var lastWrite:Double = 0
     private var pending:(Strip,Float)?
+    private var writeProblem:String?
+    // Set by the first level write of a stroke. A cancelled stroke also restores the mute.
+    private var mutedBefore:Bool?
+    // Checking the permission is slow, so ask once per hold and only when a scroll starts.
+    private var scrollAllowed:Bool?
+    private var previousApp:NSRunningApplication?
     var padOpen:Bool {window?.isVisible == true}
     func cancelForModeChange() {
-        if since != nil {blocked = true}
-        if tracing {end(cancel:true)}
+        if gate.since != nil {gate.block()}
+        if tracing {abandon()}
         generation += 1
         hud?.orderOut(nil)
         trace.gesture = nil
@@ -238,8 +282,8 @@ struct PadContent: View {
     }
     func enable(_ on:Bool) {
         timer?.invalidate()
-        since = nil; blocked = false
-        if tracing {end(cancel:true)}
+        gate.reset()
+        if tracing {abandon()}
         if on {schedule(0.075)}
     }
     private func schedule(_ interval:Double) {
@@ -252,9 +296,10 @@ struct PadContent: View {
     private func poll() {
         guard let engine,!suspended else {return}
         let flags = NSEvent.modifierFlags
+        if gate.idle && !tracing && flags.isDisjoint(with:[.command,.option,.shift]) {return}
         let profile=engine.gestureProfile
         let layout=profile?.layout ?? engine.defaultLayout
-        if !blocked && since != nil && holdingProfileID != profile?.id {cancelForModeChange()}
+        if !gate.blocked && gate.since != nil && holdingProfileID != profile?.id {cancelForModeChange()}
         let key:(NSEvent.ModifierFlags,UInt) = switch layout.trigger {
             case "Right ⌥": (.option,0x40)
             case "Right ⇧": (.shift,0x04)
@@ -262,18 +307,33 @@ struct PadContent: View {
         }
         let down = flags.contains(key.0) && ((flags.rawValue & key.1) != 0 || (CGEventSource.flagsState(.combinedSessionState).rawValue & UInt64(key.1)) != 0)
         let others:NSEvent.ModifierFlags = [.command,.option,.shift,.function,.control]
-        let other = !flags.intersection(others.subtracting(key.0)).isEmpty || NSEvent.pressedMouseButtons != 0 || padOpen
-        if !down {
-            if tracing && hardware && !TouchSource.shared.live {streamFailed()}
-            if tracing { end(cancel:other || blocked || flags.contains(key.0)) }
-            since = nil; blocked = false
-            return
-        }
+        // On release, the same modifier can still be down on the left side.
+        let other = !flags.intersection(others.subtracting(key.0)).isEmpty || NSEvent.pressedMouseButtons != 0 || (!down && flags.contains(key.0))
         let now = ProcessInfo.processInfo.systemUptime
-        if since == nil {since = now;holdingProfileID=profile?.id}
-        if other || now - since! > 10 {blocked = true}
-        if blocked {if tracing {end(cancel:true)};return}
-        guard now - since! >= layout.delay else {return}
+        if down && gate.since == nil {holdingProfileID=profile?.id}
+        let holding = down || gate.since != nil
+        func age(_ events:[CGEventType]) -> TimeInterval {
+            guard holding else {return .infinity}
+            return events.map {CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:$0)}.min() ?? .infinity
+        }
+        switch gate.step(.init(now:now,down:down,others:other,modifierAge:age([.flagsChanged]),keyAge:age([.keyDown]),
+                               clickAge:age([.leftMouseDown,.rightMouseDown,.otherMouseDown]),padOpen:padOpen,delay:layout.delay)) {
+        case .idle,.waiting: return
+        case .blocked:
+            if tracing {
+                // The time limit ends a gesture without taking back a level the user chose.
+                if !gate.expired {restoreLevel(trace.gesture)}
+                end(cancel:true)
+            }
+            return
+        case .released(let cancelled):
+            guard tracing else {return}
+            if hardware && !TouchSource.shared.live {streamFailed(released:true);return}
+            if cancelled {restoreLevel(trace.gesture)}
+            end(cancel:cancelled)
+            return
+        case .armed: break
+        }
         if !tracing {
             generation += 1
             tracing = true
@@ -281,17 +341,19 @@ struct PadContent: View {
             trace.gesture = Interaction(layout:layout)
             trace.profileName=profile?.name ?? "Default"
             pending = nil;lastWrite=0
-            hardware = layout.physical && connect()
-            if layout.physical && !hardware {
-                streamFailed()
-                flash("Trackpad unavailable · try Gesture Pad")
-                return
-            }
-            trace.inMap = hardware && map.listening
-            trace.physical = hardware
+            writeProblem=nil;mutedBefore=nil;scrollAllowed=nil
             engine.refreshDevices()
-            trace.message = (practice ? "Practice · " : "") + (hardware ? "Touch a zone or draw, then release the key" : "Pointer mode · draw, then release the key")
-            if trace.inMap {hud?.orderOut(nil)} else {present()}
+            let tryTrackpad = layout.physical && now >= pointerUntil
+            hardware = tryTrackpad && connect()
+            if layout.physical && !hardware {
+                if tryTrackpad {dropStream()}
+                usePointer()
+            } else {
+                trace.inMap = hardware && map.listening
+                trace.physical = hardware
+                trace.message = startMessage
+                if trace.inMap {hud?.orderOut(nil)} else {present()}
+            }
             schedule(1/60)
         }
         if !hardware {
@@ -302,22 +364,45 @@ struct PadContent: View {
             trace.gesture?.points.append(p)
         }
     }
+    private var startMessage:String {
+        (practice ? "Practice · " : "") + (hardware ? "Touch a zone or draw, then release the key" : "Pointer mode · draw, then release the key")
+    }
     private func writePending() {
-        if let (kind,v)=pending, !practice && kind != .off {
-            engine?.setLevel(v,volumeControl:kind == .volume)
+        if let (kind,v)=pending, !practice && kind != .off, let engine {
+            if mutedBefore == nil {mutedBefore = kind == .volume && Devices.muted == true}
+            writeProblem = engine.writeLevel(v,volumeControl:kind == .volume)
             lastWrite = ProcessInfo.processInfo.systemUptime
         }
         pending = nil
     }
+    private func restoreLevel(_ stroke:Interaction?) {
+        pending = nil
+        guard let muted=mutedBefore else {return}
+        mutedBefore = nil
+        guard let engine, let (kind,level)=stroke?.rollback else {return}
+        _ = engine.writeLevel(level,volumeControl:kind == .volume)
+        if muted {_ = Devices.setMuted(true)}
+    }
     private func accept(_ contact:Contact) {
         guard tracing,hardware,let engine,var stroke=trace.gesture else {return}
         let prefix = practice ? "Practice · " : ""
+        guard stroke.admits(contact) else {
+            let hint = prefix + "Lift your finger, then touch a zone"
+            if trace.message != hint {trace.message = hint}
+            return
+        }
         switch contact {
         case .cancel:
             stroke.cancelled = true
         case .lifted:
-            if stroke.zone != nil {stroke.lifted = true;writePending()}
-        case .point(let p):
+            if stroke.zone == nil {
+                if trace.message != startMessage {trace.message = startMessage}
+            } else {
+                stroke.lifted = true
+                writePending()
+                if let writeProblem {trace.message = writeProblem}
+            }
+        case .point(let p),.touch(let p):
             stroke.move(p)
             if !stroke.cancelled {
                 switch stroke.zone {
@@ -327,7 +412,7 @@ struct PadContent: View {
                         let pixels = stroke.scrollPixels()
                         if pixels == 0 {
                             if stroke.previousDelta == 0 {trace.message = prefix + "Page scroll · slide vertically"}
-                        } else if practice || Devices.scroll(pixels) {
+                        } else if practice || (canScroll && Devices.scroll(pixels)) {
                             trace.message = prefix + (pixels > 0 ? "Scroll up" : "Scroll down")
                         } else {
                             trace.message = "Page scroll needs Accessibility · select this edge in Trackpad Map"
@@ -338,7 +423,7 @@ struct PadContent: View {
                     if let (kind,v)=stroke.change() {
                         pending = (kind,v)
                         if ProcessInfo.processInfo.systemUptime-lastWrite > 0.035 {writePending()}
-                        trace.message = prefix + kind.rawValue + " · " + String(Int(round(v*100))) + "%"
+                        trace.message = writeProblem ?? prefix + kind.rawValue + " · " + String(Int(round(v*100))) + "%"
                     } else if stroke.previousDelta == 0 {
                         trace.message = prefix + (kind == .off ? "Edge off" : kind.rawValue + (stroke.startValue == nil ? " unavailable" : " · slide up or down"))
                     }
@@ -349,8 +434,13 @@ struct PadContent: View {
                 }
             }
         }
-        if stroke.cancelled {trace.message = "Cancelled · release the key and try again";pending = nil}
+        if stroke.cancelled {trace.message = "Cancelled · release the key and try again";restoreLevel(stroke)}
         trace.gesture = stroke
+    }
+    private var canScroll:Bool {
+        let allowed = scrollAllowed ?? Devices.canScroll
+        scrollAllowed = allowed
+        return allowed
     }
     private func present() {
         guard let engine else {return}
@@ -370,18 +460,27 @@ struct PadContent: View {
         }
         hud?.orderFrontRegardless()
     }
+    // An interrupted slide puts its level back, just like one the user cancels.
+    private func abandon() {
+        restoreLevel(trace.gesture)
+        end(cancel:true)
+    }
     private func end(cancel:Bool) {
         tracing = false
+        let pointer = !hardware
         if hardware {
             hardware = false
             if !map.listening {healthCheck?.cancel();TouchSource.shared.stop()}
         }
         if engine?.hold == true {schedule(0.075)}
-        guard !cancel, let stroke = trace.gesture,!stroke.cancelled, stroke.zone != nil else {
+        guard !cancel, let stroke = trace.gesture,!stroke.cancelled, stroke.zone != nil,
+              // Holding the key without really moving the pointer isn't an attempt at a symbol.
+              !pointer || Strokes.extent(stroke.points) >= 24 else {
             hud?.orderOut(nil); trace.inMap=false; trace.gesture=nil; pending=nil;return
         }
         let token = generation
         writePending()
+        if let writeProblem {trace.message = writeProblem}
         if let (name,target) = stroke.result {
             trace.message = (practice ? "Practice · " : "") + name + " → " + target.title
             if !practice && !target.empty {
@@ -407,7 +506,17 @@ struct PadContent: View {
             if self?.generation == token {self?.hud?.orderOut(nil)}
         }
     }
-    func dismiss() {window?.orderOut(nil); window?.contentView = nil; window = nil}
+    // Give focus back to the app the pad interrupted unless Foldbar still has a window to show.
+    func dismiss(returnFocus:Bool=true) {
+        let closing = padOpen ? window : nil
+        window?.orderOut(nil); window?.contentView = nil; window = nil
+        let app = previousApp
+        previousApp = nil
+        guard returnFocus,let closing,let app,!app.isTerminated,NSApp.isActive,
+              !NSApp.windows.contains(where:{$0 !== closing && $0.isVisible && $0.styleMask.contains(.titled)}) else {return}
+        NSApp.yieldActivation(to:app)
+        app.activate(from:.current)
+    }
     func windowDidResignKey(_ notification: Notification) {
         if (notification.object as? NSPanel) === window {window?.orderOut(nil)}
     }
@@ -415,7 +524,9 @@ struct PadContent: View {
         if padOpen {dismiss();return}
         guard let engine else {return}
         cancelForModeChange()
-        engine.updateForeground(NSWorkspace.shared.frontmostApplication)
+        let front=NSWorkspace.shared.frontmostApplication
+        previousApp = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : front
+        engine.updateForeground(front)
         let profile=engine.gestureProfile
         engine.refreshDevices()
         engine.deviceWarning = ""

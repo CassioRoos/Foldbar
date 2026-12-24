@@ -5,10 +5,15 @@ import ServiceManagement
 @MainActor final class BadgeView:NSView {
     override func hitTest(_ point:NSPoint)->NSView? {nil}
     var color:NSColor? {didSet{needsDisplay=true}}
+    // Urgent events use a taller mark so the state doesn’t depend on color.
+    var urgent=false {didSet{needsDisplay=true}}
     override func draw(_ rect:NSRect) {
         guard let color else {return}
         color.setFill()
-        NSBezierPath(ovalIn:NSRect(x:0,y:0,width:6,height:6)).fill()
+        if urgent {
+            NSBezierPath(roundedRect:NSRect(x:1.5,y:4,width:3,height:6),xRadius:1.5,yRadius:1.5).fill()
+            NSBezierPath(ovalIn:NSRect(x:1.5,y:0,width:3,height:3)).fill()
+        } else {NSBezierPath(ovalIn:NSRect(x:0,y:0,width:6,height:6)).fill()}
     }
 }
 
@@ -21,24 +26,31 @@ final class Foldbar: NSObject, NSApplicationDelegate, ObservableObject, NSWindow
     private let badge=BadgeView(frame:.zero)
     private var statsStart:CGFloat = .infinity
     private var restoreFold=false
+    private var restoreAttempts=0
     private var lastWidth:CGFloat = 0
     @objc func showStats() {
         dashboard.performClose(nil)
         page=5
         showPanel()
     }
-    func popoverDidClose(_ notification:Notification) {monitor.details=false}
+    private var dashboardClosed:TimeInterval = 0
+    func popoverDidClose(_ notification:Notification) {
+        monitor.details=false
+        dashboardClosed=ProcessInfo.processInfo.systemUptime
+    }
     @objc func openDashboard() {
         if dashboard.isShown {dashboard.performClose(nil);return}
+        // The click that dismisses the dashboard also reaches the readings. Don’t reopen it.
+        if NSApp.currentEvent?.type == .leftMouseUp,ProcessInfo.processInfo.systemUptime-dashboardClosed<0.3 {return}
         guard let button=arrow.button else {return}
         if dashboard.contentViewController == nil {
             dashboard.behavior = .transient
             dashboard.animates=false
             dashboard.delegate=self
-            dashboard.contentViewController=NSHostingController(rootView:Dashboard(meter:monitor,configure:{ [weak self] in self?.showStats() },activity:{ [weak self] in
+            dashboard.contentViewController=Dashboard(meter:monitor,configure:{ [weak self] in self?.showStats() },activity:{ [weak self] in
                 self?.dashboard.performClose(nil)
                 NSWorkspace.shared.open(URL(fileURLWithPath:"/System/Applications/Utilities/Activity Monitor.app"))
-            }))
+            }).controller()
         }
         monitor.details=true
         NSApp.activate(ignoringOtherApps:true)
@@ -52,22 +64,33 @@ final class Foldbar: NSObject, NSApplicationDelegate, ObservableObject, NSWindow
         if !dashboard.isShown {monitor.details=false}
     }
     let engine = Engine()
-    @Published var page = 4 { didSet { engine.tracker.syncPreview();monitor.configuring = page==5 && panel?.isVisible==true } }
+    // Settings uses these to guide the first fold and to explain a problem beside the diagram.
+    // Earlier versions stored "folded" only after a successful fold.
+    @Published private(set) var hasFolded = UserDefaults.standard.bool(forKey:"hasFolded") || UserDefaults.standard.object(forKey:"folded") != nil
+    var arrangementIssue:String? {folded ? nil:problem(placement)}
+    private static let sharesWidth=ProcessInfo.processInfo.operatingSystemVersion.majorVersion>=27
+    static var compatibilityNotice:String? {
+        sharesWidth ? "Foldbar doesn’t support macOS \(ProcessInfo.processInfo.operatingSystemVersion.majorVersion) yet. Folding is experimental here and trackpad gestures are off.":nil
+    }
+    @Published var page = 0 { didSet { engine.tracker.syncPreview();monitor.configuring = page==5 && panel?.isVisible==true } }
     var mapFocused:Bool {page == 4 && panel?.isKeyWindow == true}
     func windowDidBecomeKey(_ notification:Notification) {engine.tracker.syncPreview()}
     func windowDidResignKey(_ notification:Notification) {engine.tracker.pausePreview()}
     @objc func togglePractice() { engine.practice.toggle() }
     @objc func showActivity() {page = 3;showPanel()}
     @objc func showAwake() {page = 2;showPanel()}
-    private var hoverStart: TimeInterval?
-    private var requireExit = false
-    private var temporaryReveal = false
+    private var pointer = FoldState.Pointer()
+    private var knownWindows = Set<Int>()
+    private var postponed = 0
+    // Set when macOS hides the arrow after an automatic fold. Prevents a loop of retries.
+    private var automaticBlocked = false
+    private var appearance: NSKeyValueObservation?
     private let defaults = UserDefaults.standard
     private var arrow: NSStatusItem!
     private var divider: NSStatusItem!
+    private var spacers = [NSStatusItem]()
     private var panel: NSWindow?
     private var timer: Timer?
-    private var awaySince: TimeInterval?
     private var menuOpen = false
     private let small: CGFloat = 6
     @Published private(set) var folded = false
@@ -82,6 +105,14 @@ final class Foldbar: NSObject, NSApplicationDelegate, ObservableObject, NSWindow
     func applicationDidFinishLaunching(_ notification: Notification) {
         arrow = NSStatusBar.system.statusItem(withLength: 15)
         arrow.autosaveName = "Arrow"
+        if Self.sharesWidth {
+            for i in 0..<FoldState.spacerCount {
+                let item = NSStatusBar.system.statusItem(withLength:0)
+                item.autosaveName = "Spacer\(i)"
+                item.isVisible = false
+                spacers.append(item)
+            }
+        }
         divider = NSStatusBar.system.statusItem(withLength: small)
         divider.autosaveName = "Divider"
         for item in [arrow!, divider!] {
@@ -91,8 +122,18 @@ final class Foldbar: NSObject, NSApplicationDelegate, ObservableObject, NSWindow
             item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
         arrow.button?.addSubview(badge)
+        arrow.button?.setAccessibilityCustomActions([
+            NSAccessibilityCustomAction(name:"Show Foldbar menu",target:self,selector:#selector(accessibilityMenu)),
+            NSAccessibilityCustomAction(name:"Open System Stats dashboard",target:self,selector:#selector(accessibilityDashboard)),
+            NSAccessibilityCustomAction(name:"Foldbar Settings",target:self,selector:#selector(accessibilitySettings))
+        ])
+        // A wallpaper or theme change can switch the bar between light and dark between samples.
+        appearance=arrow.button?.observe(\.effectiveAppearance) { [weak self] _,_ in
+            Task { @MainActor in self?.drawBar() }
+        }
         monitor.redraw={ [weak self] in self?.drawBar() }
         configureBarFit()
+        rememberWindows()
         monitor.onAlert = { [weak self] message,critical in
             self?.engine.add(critical ? .critical:.warning,detail:message)
         }
@@ -114,12 +155,19 @@ final class Foldbar: NSObject, NSApplicationDelegate, ObservableObject, NSWindow
             showPanel()
         } else if defaults.bool(forKey:"folded") {
             restoreFold=true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) { [weak self] in
-                guard let self,self.restoreFold,self.panel?.isVisible != true else {return}
-                self.setFolded(true)
-            }
+            restoreAfterLaunch()
         } else {
             updateTimer()
+        }
+    }
+    // Right after login macOS can take a few seconds to place the items.
+    private func restoreAfterLaunch() {
+        DispatchQueue.main.asyncAfter(deadline:.now()+(restoreAttempts==0 ? 0.65:1.5)) { [weak self] in
+            guard let self,self.restoreFold,self.panel?.isVisible != true else {return}
+            if self.placement == .ready {self.setFolded(true,automatic:true);return}
+            self.restoreAttempts+=1
+            if self.restoreAttempts<8 {self.restoreAfterLaunch()}
+            else {self.setFolded(true,automatic:true)}
         }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -139,9 +187,9 @@ final class Foldbar: NSObject, NSApplicationDelegate, ObservableObject, NSWindow
         monitor.configuring=false
         defaults.set(true, forKey:"started")
         if restoreFold {DispatchQueue.main.async { [weak self] in
-            if let self,self.restoreFold,self.panel?.isVisible != true {self.setFolded(true)}
+            if let self,self.restoreFold,self.panel?.isVisible != true {self.setFolded(true,automatic:true)}
         }}
-        awaySince = nil
+        updateTimer()
     }
     func closePanel() { panel?.close() }
     @Published var libraryOpen=false
@@ -150,14 +198,30 @@ final class Foldbar: NSObject, NSApplicationDelegate, ObservableObject, NSWindow
     @objc func showPanel() {
         if panel == nil {
             let content = NSHostingView(rootView: SettingsView(model:self,engine:engine))
-            let window = NSWindow(contentRect: NSRect(origin:.zero, size:content.fittingSize),
-                                  styleMask:[.titled,.closable,.fullSizeContentView], backing:.buffered, defer:false)
+            content.sizingOptions = [.minSize]
+            let room = (arrow?.button?.window?.screen ?? NSScreen.main)?.visibleFrame.size ?? NSSize(width:942,height:700)
+            let size = NSSize(width:min(942,room.width),height:min(700,room.height))
+            let window = NSWindow(contentRect: NSRect(origin:.zero, size:size),
+                                  styleMask:[.titled,.closable,.resizable,.fullSizeContentView], backing:.buffered, defer:false)
             window.title = "Foldbar"
             window.titlebarAppearsTransparent = true
+            let appItem = NSMenuItem()
+            let appMenu = NSMenu()
+            appMenu.addItem(withTitle:"Quit Foldbar",action:#selector(quit),keyEquivalent:"q").target = self
+            appItem.submenu = appMenu
+            let fileItem = NSMenuItem()
+            let file = NSMenu(title:"File")
+            file.addItem(withTitle:"Close",action:#selector(NSWindow.performClose(_:)),keyEquivalent:"w")
+            fileItem.submenu = file
             let edit = NSMenuItem()
             let menu = NSMenu()
+            menu.addItem(appItem)
+            menu.addItem(fileItem)
             menu.addItem(edit)
             let options = NSMenu(title:"Edit")
+            options.addItem(withTitle:"Undo",action:Selector(("undo:")),keyEquivalent:"z")
+            options.addItem(withTitle:"Redo",action:Selector(("redo:")),keyEquivalent:"Z")
+            options.addItem(.separator())
             for (label,command,key) in [("Cut","cut:","x"),("Copy","copy:","c"),("Paste","paste:","v"),("Select All","selectAll:","a")] {
                 options.addItem(withTitle:label,action:Selector(command),keyEquivalent:key)
             }
@@ -166,6 +230,7 @@ final class Foldbar: NSObject, NSApplicationDelegate, ObservableObject, NSWindow
             window.titleVisibility = .hidden
             window.isReleasedWhenClosed = false
             window.contentView = content
+            window.setContentSize(size)
             window.delegate = self
             window.center()
             panel = window
@@ -206,7 +271,28 @@ final class Foldbar: NSObject, NSApplicationDelegate, ObservableObject, NSWindow
         if sender === divider.button && folded { return }
         let event = NSApp.currentEvent
         if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
+            showMenu(sender)
+        } else if sender === divider.button {
+            page = 0
+            showPanel()
+        } else if let event,event.type == .leftMouseUp,sender.convert(event.locationInWindow,from:nil).x >= statsStart {
+            openDashboard()
+        } else {
+            toggle()
+        }
+    }
+    @objc private func accessibilityMenu()->Bool {
+        guard let button=arrow.button else {return false}
+        // Let the accessibility request finish before the menu starts tracking.
+        DispatchQueue.main.async {self.showMenu(button)}
+        return true
+    }
+    @objc private func accessibilityDashboard()->Bool {openDashboard();return true}
+    @objc private func accessibilitySettings()->Bool {showPanel();return true}
+    private func showMenu(_ sender:NSStatusBarButton) {
             let menu = NSMenu()
+            menu.addItem(withTitle:folded ? "Show icons" : "Hide icons",action:#selector(toggleFromMenu),keyEquivalent:"").target = self
+            menu.addItem(.separator())
             menu.addItem(withTitle:"System Stats…",action:#selector(showStats),keyEquivalent:"").target = self
             menu.addItem(withTitle:"Open dashboard",action:#selector(openDashboard),keyEquivalent:"").target = self
             menu.addItem(withTitle:"Trackpad Map…",action:#selector(showMap),keyEquivalent:"").target = self
@@ -248,9 +334,8 @@ final class Foldbar: NSObject, NSApplicationDelegate, ObservableObject, NSWindow
                 menu.addItem(withTitle: "Foldbar \(release.number) available…", action: #selector(UpdateWindow.show), keyEquivalent: "").target = updates
             }
             menu.addItem(withTitle: "Check for Updates…", action: #selector(UpdateWindow.checkNow), keyEquivalent: "").target = updates
-            for (label,action) in [(folded ? "Show icons" : "Hide icons",#selector(toggle)),
-                                   ("Foldbar Settings…",#selector(showPanel)),
-                                   ("Menu Bar Settings…",#selector(systemSettings)),
+            for (label,action) in [("Foldbar Settings…",#selector(showPanel)),
+                                   ("macOS Menu Bar Settings…",#selector(systemSettings)),
                                    ("Quit Foldbar",#selector(quit))] {
                 if label == "Quit Foldbar" { menu.addItem(.separator()) }
                 let item = menu.addItem(withTitle:label,action:action,keyEquivalent:"")
@@ -259,19 +344,23 @@ final class Foldbar: NSObject, NSApplicationDelegate, ObservableObject, NSWindow
             menuOpen = true
             menu.popUp(positioning:nil,at:NSPoint(x:0,y:sender.bounds.height+3),in:sender)
             menuOpen = false
-            awaySince = nil
-        } else if sender === divider.button {
-            showPanel()
-        } else if let event,event.type == .leftMouseUp,sender.convert(event.locationInWindow,from:nil).x >= statsStart {
-            openDashboard()
-        } else {
-            toggle()
-        }
+            pointer.restartCountdown()
     }
-    @objc func toggle() { setFolded(!folded) }
+    // A click or shortcut during a hover preview keeps the icons open.
+    @objc func toggle() {
+        if !folded,pointer.pin() {
+            defaults.set(false,forKey:"folded")
+            updateTimer()
+            return
+        }
+        setFolded(!folded)
+    }
+    // The menu and Settings name the exact action, so they never keep a preview open instead.
+    @objc func toggleFromMenu() { setFolded(!folded) }
     @objc func quit() { NSApp.terminate(nil) }
     @objc func systemSettings() {
         if !NSWorkspace.shared.open(URL(string:"x-apple.systempreferences:com.apple.ControlCenter-Settings.extension")!) {
+            page = 0
             warning = "Choose Menu Bar in System Settings."
             showPanel()
         }
@@ -302,10 +391,17 @@ final class Foldbar: NSObject, NSApplicationDelegate, ObservableObject, NSWindow
     }
     @objc private func barGeometryChanged(_ event:Notification) {
         if event.name != NSApplication.didChangeScreenParametersNotification {
-            guard let source=event.object as? NSWindow,source === arrow.button?.window else {return}
+            guard let source=event.object as? NSWindow else {return}
+            // The divider notice and Setup Check follow the real positions.
+            if panel?.isVisible == true,source === arrow.button?.window || source === divider.button?.window {objectWillChange.send()}
+            guard source === arrow.button?.window else {return}
         }
         if event.name != NSWindow.didMoveNotification {rejectedWidth=nil;lastBudget=nil}
         scheduleBarCheck()
+        if event.name == NSApplication.didChangeScreenParametersNotification {
+            automaticBlocked=false
+            if folded {render();recoverIfHidden(automatic:true)} else {updateTimer()}
+        }
     }
     private func scheduleBarCheck() {
         barCheck?.cancel()
@@ -319,11 +415,8 @@ final class Foldbar: NSObject, NSApplicationDelegate, ObservableObject, NSWindow
     private func barBudget(_ button:NSStatusBarButton,requested:CGFloat)->CGFloat {
         if requested != lastWidth {lastWidth=requested;rejectedWidth=nil}
         guard let frame=button.window?.frame,!frame.isEmpty else {return 0}
-        // Permit the menu-bar window to slide just above the screen during auto-hide.
-        let screen=NSScreen.screens.filter {screen in
-            frame.maxX>screen.frame.minX && frame.maxX<=screen.frame.maxX+1 &&
-            abs(frame.midY-screen.frame.maxY)<=max(80,frame.height*2)
-        }.min {abs(frame.midY-$0.frame.maxY)<abs(frame.midY-$1.frame.maxY)}
+        let match=FoldState.screen(for:frame,in:NSScreen.screens.map(\.frame))
+        let screen=NSScreen.screens.first {$0.frame==match}
         if let screen,let available=BarFit.budget(frame:frame,screen:screen.frame,
                                                  rightArea:screen.auxiliaryTopRightArea,currentWidth:arrow.length) {
             if let previous=lastBudget,available>previous+8 {rejectedWidth=nil}
@@ -345,12 +438,12 @@ final class Foldbar: NSObject, NSApplicationDelegate, ObservableObject, NSWindow
         if let full {
             let requested=full.size.width+23
             let budget=barBudget(button,requested:requested)
-            if requested<=budget {
+            if BarFit.fitsFull(requested,available:budget) {
                 resolvedFit = .full
                 stats=full
             } else {
                 let compact=monitor.image(compact:true,light:light)
-                resolvedFit=BarFit.pick(available:budget,full:requested,compact:compact.size.width+23)
+                resolvedFit=BarFit.pick(available:budget,full:.infinity,compact:compact.size.width+23)
                 stats=resolvedFit == .compact ? compact:nil
             }
         } else {
@@ -391,12 +484,14 @@ final class Foldbar: NSObject, NSApplicationDelegate, ObservableObject, NSWindow
         button.imageScaling = .scaleNone
         let pad = max(0,(button.bounds.width-width)/2)
         statsStart = stats == nil ? .infinity : pad+18
-        badge.frame=NSRect(x:pad+9,y:button.bounds.midY+2,width:6,height:6)
+        badge.frame=NSRect(x:pad+9,y:button.bounds.midY+(engine.latest?.isUrgent == true ? 0:2),width:6,height:10)
+        badge.urgent=engine.latest?.isUrgent == true
         badge.color=detail.isEmpty ? nil : engine.latest?.isUrgent == true ? .systemRed : engine.latest != nil ? .systemOrange : engine.practice ? .systemBlue : .systemGreen
         let snoozeNote=monitor.isSnoozed ? "\nStat alerts paused · "+monitor.snoozeSummary : ""
         let tip=label + (detail.isEmpty ? "" : " · "+detail) + (stats == nil ? (resolvedFit == .arrow ? "\n"+monitor.summary+"\nRight-click for the dashboard":"") : "\n"+monitor.summary+"\nClick the readings for System Stats") + snoozeNote + " · Right-click for options"
         button.toolTip=tip
-        button.setAccessibilityLabel("Foldbar — "+tip)
+        button.setAccessibilityLabel("Foldbar · "+label)
+        button.setAccessibilityValue([detail,stats == nil && resolvedFit != .arrow ? "":monitor.summary,snoozeNote.trimmingCharacters(in:.newlines)].filter{!$0.isEmpty}.joined(separator:" · "))
     }
     func render() {
         drawBar()
@@ -408,48 +503,79 @@ final class Foldbar: NSObject, NSApplicationDelegate, ObservableObject, NSWindow
         line.isTemplate = true
         divider.button?.image = folded ? nil : line
         divider.button?.isEnabled = !folded
-        divider.button?.toolTip = folded ? nil : "⌘-drag icons to my left to group them"
+        divider.button?.toolTip = folded ? nil : "Hold left ⌘ and drag icons to my left to group them"
         divider.button?.setAccessibilityLabel("Foldbar divider")
-        let width = NSScreen.screens.map { $0.frame.width }.max() ?? 5000
-        divider.length = folded ? max(10000, width*2+100) : small
+        let widths = FoldState.widths(screens:NSScreen.screens.map {$0.frame.width},sharesWidth:Self.sharesWidth)
+        for (i,item) in spacers.enumerated() {
+            let used = folded && i<widths.spacers.count
+            item.length = used ? widths.spacers[i] : 0
+            item.isVisible = used
+        }
+        divider.length = folded ? widths.divider : small
     }
-    func setFolded(_ value: Bool) {
+    private var placement:FoldState.Placement {
+        FoldState.placement(arrow:arrow?.button?.window?.frame,divider:divider?.button?.window?.frame,screens:NSScreen.screens.map(\.frame))
+    }
+    private func problem(_ place:FoldState.Placement)->String? {
+        place.issue(otherCopy:place == .lost && NSWorkspace.shared.runningApplications.contains {
+            $0.localizedName == "Foldbar" && $0.processIdentifier != ProcessInfo.processInfo.processIdentifier
+        })
+    }
+    // Only a person’s own action may open Settings. Timers and launch leave a quiet warning.
+    private func explain(_ message:String,automatic:Bool) {
+        warning = message
+        guard !automatic else {return}
+        page = 0
+        showPanel()
+    }
+    func setFolded(_ value: Bool, automatic:Bool = false) {
         restoreFold=false
         if value && !folded {
-            guard let a = arrow.button?.window?.frame, let d = divider.button?.window?.frame,
-                  d.midX < a.midX, NSScreen.screens.contains(where: { $0.frame.contains(NSPoint(x:a.midX,y:a.midY)) }) else {
-                timer?.invalidate()
-                warning = "Keep the divider to the left of the arrow and both in view."
-                showPanel()
+            let now = placement
+            guard now == .ready else {
+                updateTimer()
+                // A full-screen app can move the bar away. Nothing folded, so just try again later.
+                if automatic {pointer.restartCountdown()}
+                if !automatic || now == .reversed {
+                    explain(problem(now) ?? "macOS is still arranging the menu bar. Try again in a moment.",automatic:automatic)
+                }
                 return
             }
         }
         warning = nil
-        if value, let r = arrow.button?.window?.frame {
-            requireExit = r.contains(NSEvent.mouseLocation)
-        }
-        temporaryReveal = false
+        if !value {rememberWindows()}
+        let under = value && arrow.button?.window?.frame.contains(NSEvent.mouseLocation) == true
+        pointer.reset(mustLeave:under)
         folded = value
         defaults.set(value,forKey:"folded")
         render()
         updateTimer()
-        // Recover if macOS hid the arrow along with the grouped items.
-        if value {
-            DispatchQueue.main.asyncAfter(deadline:.now()+0.4) { [weak self] in
-                guard let self, self.folded, let rect = self.arrow.button?.window?.frame else { return }
-                if !NSScreen.screens.contains(where: { $0.frame.contains(NSPoint(x:rect.midX,y:rect.midY)) }) {
-                    self.setFolded(false)
-                    self.warning = "Move the arrow farther right and try again."
-                    self.showPanel()
-                }
+        if value {recoverIfHidden(automatic:automatic)}
+    }
+    // Recover if macOS hid the arrow along with the grouped items.
+    private func recoverIfHidden(automatic:Bool) {
+        DispatchQueue.main.asyncAfter(deadline:.now()+0.4) { [weak self] in
+            guard let self, self.folded, let rect = self.arrow.button?.window?.frame, !rect.isEmpty else { return }
+            let screens = NSScreen.screens.map(\.frame)
+            guard !screens.isEmpty else { return }
+            guard FoldState.screen(for:rect,in:screens) != nil else {
+                self.setFolded(false)
+                self.automaticBlocked = true
+                self.updateTimer()
+                self.explain("Move the arrow farther right and try again.",automatic:automatic)
+                return
+            }
+            self.automaticBlocked = false
+            if !self.hasFolded {
+                self.hasFolded = true
+                self.defaults.set(true,forKey:"hasFolded")
             }
         }
     }
     func updateTimer() {
         timer?.invalidate()
         timer = nil
-        awaySince = nil; hoverStart = nil
-        guard folded ? engine.hover : (delay > 0 || temporaryReveal) else { return }
+        guard folded ? engine.hover : (!automaticBlocked && (delay > 0 || pointer.previewing)) else { return }
         let t = Timer(timeInterval:folded ? 0.12 : 0.35,repeats:true) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkPointer() }
         }
@@ -457,30 +583,51 @@ final class Foldbar: NSObject, NSApplicationDelegate, ObservableObject, NSWindow
         RunLoop.main.add(t,forMode:.common)
         timer = t
     }
+    // Window numbers, layers and bounds need no permission. Titles are never read.
+    private static func windows()->[FoldState.Window] {
+        let own = Int(ProcessInfo.processInfo.processIdentifier)
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements],kCGNullWindowID) as? [[String:Any]] ?? []
+        return list.compactMap { info in
+            guard info[kCGWindowOwnerPID as String] as? Int != own,
+                  let id = info[kCGWindowNumber as String] as? Int,let layer = info[kCGWindowLayer as String] as? Int,
+                  let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                  let frame = CGRect(dictionaryRepresentation:bounds) else {return nil}
+            return .init(id:id,layer:layer,frame:frame)
+        }
+    }
+    private func rememberWindows() {
+        knownWindows = Set(Self.windows().map(\.id))
+        postponed = 0
+    }
+    private func otherMenuOpen()->Bool {
+        let top = NSScreen.screens.first?.frame.maxY ?? 0
+        return FoldState.menuOpen(Self.windows(),since:knownWindows,bars:NSScreen.screens.map {
+            .init(top:top-$0.frame.maxY,height:max(24,$0.safeAreaInsets.top,$0.frame.maxY-$0.visibleFrame.maxY))
+        })
+    }
     private func checkPointer() {
         let p = NSEvent.mouseLocation
         let now = ProcessInfo.processInfo.systemUptime
         let busy = menuOpen || dashboard.isShown || panel?.isVisible == true || engine.tracker.padOpen || NSEvent.pressedMouseButtons != 0 || NSEvent.modifierFlags.contains(.command)
-        if folded {
-            guard let area=arrow.button?.window?.frame,area.contains(p),p.x-area.minX < statsStart else {hoverStart = nil;requireExit = false;return}
-            if busy || requireExit {hoverStart = nil;return}
-            if let start = hoverStart {
-                if now-start > 0.36 {
-                    setFolded(false)
-                    temporaryReveal = true
-                    defaults.set(true,forKey:"folded")
-                    updateTimer()
-                }
-            } else {hoverStart = now}
-            return
-        }
+        let area = arrow.button?.window?.frame ?? .zero
         let overBar = NSScreen.screens.contains { screen in
             screen.frame.contains(p) && p.y >= screen.frame.maxY - max(26,screen.safeAreaInsets.top,NSStatusBar.system.thickness) - 5
         }
-        if busy || overBar {awaySince = nil;return}
-        if let start = awaySince {
-            if now-start >= Double(delay > 0 ? delay : 5) {setFolded(true)}
-        } else {awaySince = now}
+        switch pointer.step(now:now,folded:folded,overArrow:area.contains(p) && p.x-area.minX < statsStart,overBar:overBar,busy:busy,delay:delay) {
+        case .reveal:
+            setFolded(false)
+            pointer.reset(previewing:true)
+            defaults.set(true,forKey:"folded")
+            updateTimer()
+        case .fold:
+            if otherMenuOpen() {
+                pointer.postpone(now:now,by:1,delay:delay)
+                postponed += 1
+                // Nobody keeps a menu open this long. Treat it as a permanent overlay.
+                if postponed >= FoldState.longestMenu {rememberWindows()}
+            } else {setFolded(true,automatic:true)}
+        case nil: break
+        }
     }
 }
 

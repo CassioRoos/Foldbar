@@ -87,7 +87,9 @@ final class UpdateChecker: ObservableObject {
                 switch error {
                 case Release.Failure.limited: problem = "GitHub limited this request. Please try again later."
                 case Release.Failure.invalid: problem = "Couldn’t verify the release information. Try again later."
-                default: problem = "Couldn’t reach GitHub. Check your connection and try again."
+                case Release.Failure.unavailable: problem = "GitHub answered, but the release information isn’t available right now. Try again later."
+                case is URLError: problem = "Couldn’t reach GitHub. Check your connection and try again."
+                default: problem = "Something went wrong while checking. Try again later."
                 }
             }
             checking = false

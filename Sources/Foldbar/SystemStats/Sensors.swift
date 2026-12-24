@@ -100,11 +100,40 @@ struct CounterSample:Sendable {
         let dt = time-old.time
         guard dt > 0.05 else {return nil}
         var down=0.0,up=0.0
-        for (id,now) in traffic {
-            guard let prev=old.traffic[id],now.0>=prev.0,now.1>=prev.1 else {continue}
+        let shared=traffic.filter{old.traffic[$0.key] != nil}
+        // No comparable interface or a restarted counter is a missing sample, never 0 B/s.
+        guard !shared.isEmpty else {return nil}
+        for (id,now) in shared {
+            guard let prev=old.traffic[id],now.0>=prev.0,now.1>=prev.1 else {return nil}
             down += Double(now.0-prev.0);up += Double(now.1-prev.1)
         }
         return (down/dt,up/dt)
+    }
+}
+
+// macOS refreshes its CPU counter about once a second. Reading it again before then
+// brings nothing new, which is not the same as a missing reading.
+struct ProcessorGate:Sendable {
+    private var value:Double?
+    mutating func read(_ next:CounterSample,since old:CounterSample?)->Double? {
+        if let old,next.ticks != nil,next.ticks==old.ticks {return value}
+        value=old.flatMap(next.cpu(since:))
+        return value
+    }
+}
+
+// The driver reports use since anyone last read it. The first value covers an unknown
+// period and a second read within half a second returns 0, so neither is shown.
+struct GraphicsGate:Sendable {
+    private var last = -Double.infinity
+    private var value:Double?
+    mutating func read(now:Double,_ driver:()->Double?)->Double? {
+        let gap=now-last
+        guard gap>=0.5 else {return value}
+        last=now
+        let latest=driver()
+        value=gap>60 ? nil:latest
+        return value
     }
 }
 
@@ -113,6 +142,8 @@ actor SensorReader {
     private var baseline:CounterSample?
     private var slowAt = -Double.infinity
     private var cached = Reading()
+    private var graphics = GraphicsGate()
+    private var processor = ProcessorGate()
     private static let host = mach_host_self()
     private static let gib = 1073741824.0
     private static func ticks() -> [UInt32]? {
@@ -152,28 +183,23 @@ actor SensorReader {
         length = MemoryLayout.size(ofValue:swap)
         if sysctlbyname("vm.swapusage",&swap,&length,nil,0)==0 {reading.values[.swap]=Double(swap.xsu_used)/gib}
     }
+    // NET_RT_IFLIST2 wraps its byte counters at 4 GiB. This table keeps all 64 bits.
     private static func network()->[UInt16:(UInt64,UInt64)]? {
-        var mib:[Int32]=[CTL_NET,PF_ROUTE,0,0,NET_RT_IFLIST2,0]
-        var length=0
-        guard sysctl(&mib,6,nil,&length,nil,0)==0,length>0 else {return nil}
-        var bytes = [UInt8](repeating:0,count:length)
-        guard sysctl(&mib,6,&bytes,&length,nil,0)==0 else {return nil}
-        return bytes.withUnsafeBytes { raw in
-            var result:[UInt16:(UInt64,UInt64)] = [:]
-            var offset=0
-            while offset+4<=length {
-                let len=Int(raw.loadUnaligned(fromByteOffset:offset,as:UInt16.self))
-                guard len>=4,offset+len<=length else {break}
-                defer {offset+=len}
-                guard raw[offset+3]==RTM_IFINFO2,len>=MemoryLayout<if_msghdr2>.size else {continue}
-                let header=raw.loadUnaligned(fromByteOffset:offset,as:if_msghdr2.self)
-                guard header.ifm_flags & IFF_UP != 0 else {continue}
-                var name=[CChar](repeating:0,count:Int(IFNAMSIZ))
-                guard if_indextoname(UInt32(header.ifm_index),&name) != nil,name[0]==101,name[1]==110,(48...57).contains(name[2]) else {continue}
-                result[header.ifm_index]=(header.ifm_data.ifi_ibytes,header.ifm_data.ifi_obytes)
-            }
-            return result
+        guard let list=if_nameindex() else {return nil}
+        defer {if_freenameindex(list)}
+        var result:[UInt16:(UInt64,UInt64)] = [:]
+        var next=list
+        while let name=next.pointee.if_name {
+            let index=next.pointee.if_index
+            next += 1
+            guard name[0]==101,name[1]==110,(48...57).contains(name[2]),let id=UInt16(exactly:index) else {continue}
+            var mib:[Int32]=[CTL_NET,PF_LINK,NETLINK_GENERIC,IFMIB_IFDATA,Int32(id),IFDATA_GENERAL]
+            var row=ifmibdata()
+            var length=MemoryLayout.size(ofValue:row)
+            guard sysctl(&mib,6,&row,&length,nil,0)==0,row.ifmd_flags & UInt32(IFF_UP) != 0 else {continue}
+            result[id]=(row.ifmd_data.ifi_ibytes,row.ifmd_data.ifi_obytes)
         }
+        return result
     }
     private static func gpu()->Double? {
         let gpu=IOServiceGetMatchingService(kIOMainPortDefault,IOServiceMatching("IOAccelerator"))
@@ -205,7 +231,14 @@ actor SensorReader {
             break
         }
     }
-    func graphicsSample()->Double? {Self.gpu()}
+    private func readGraphics()->Double? {
+        graphics.read(now:ProcessInfo.processInfo.systemUptime,Self.gpu)
+    }
+    func graphicsSample() async->Double? {
+        if let value=readGraphics() {return value}
+        try? await Task.sleep(for:.seconds(0.6))
+        return readGraphics()
+    }
     func sample(gpu:Bool, reset:Bool=false)->Reading {
         let now=ProcessInfo.processInfo.systemUptime
         if reset {baseline=nil}
@@ -216,13 +249,13 @@ actor SensorReader {
         if let boot=cached.values[.uptime] {result.values[.uptime]=result.time.timeIntervalSince1970-boot}
         let net=Self.network()
         let next=CounterSample(time:now,ticks:Self.ticks(),traffic:net ?? [:])
+        result.values[.cpu]=processor.read(next,since:baseline)
         if let last=baseline {
-            result.values[.cpu]=next.cpu(since:last)
             if net != nil,let speeds=next.speeds(since:last) {result.values[.down]=speeds.0;result.values[.up]=speeds.1}
         }
         baseline=next
         Self.memory(&result)
-        if gpu {result.values[.gpu]=Self.gpu()}
+        if gpu {result.values[.gpu]=readGraphics()}
         let heat=ProcessInfo.processInfo.thermalState.rawValue
         if (0...3).contains(heat) {result.values[.heat]=Double(heat)}
         var load=0.0

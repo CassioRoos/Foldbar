@@ -14,6 +14,10 @@ private extension FoldbarBackup {
                     startAwake:engine.startAwake,endOnSleep:engine.endOnSleep,keepDisplay:engine.keepDisplay,
                     reminder:engine.reminder,snooze:monitor.snooze)
     }
+    static func list(_ names:[String])->String {
+        let shown=names.prefix(5).joined(separator:"\n")
+        return names.count>5 ? shown+"\nand \(names.count-5) more":shown
+    }
     static func localApp(_ id:String)->String? {
         guard let original=NSWorkspace.shared.urlForApplication(withBundleIdentifier:id),
               original.isFileURL,original.host?.isEmpty != false else {return nil}
@@ -74,6 +78,9 @@ private struct BackupSheet:View {
     let model:Foldbar
     @Environment(\.dismiss) private var dismiss
     private struct Preview {
+        let file:Data
+        let kept:FoldbarBackup.Assignments
+        let missing:[String]
         let name:String
         let original:FoldbarBackup
         let next:FoldbarBackup
@@ -86,6 +93,14 @@ private struct BackupSheet:View {
         FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask).first?
             .appendingPathComponent("Foldbar",isDirectory:true).appendingPathComponent("Before Restore.json")
     }
+    private static let assignmentsKey="recoveryAssignments"
+    private var savedAssignments:FoldbarBackup.Assignments {
+        UserDefaults.standard.data(forKey:Self.assignmentsKey)
+            .flatMap{try? JSONDecoder().decode(FoldbarBackup.Assignments.self,from:$0)} ?? [:]
+    }
+    private func isRecovery(_ url:URL)->Bool {
+        url.resolvingSymlinksInPath()==recovery?.resolvingSymlinksInPath()
+    }
     private var canUndo:Bool {recovery.map{FileManager.default.fileExists(atPath:$0.path)} ?? false}
     private func attempt(_ action:() throws->Void) {
         failed=false
@@ -94,27 +109,37 @@ private struct BackupSheet:View {
     }
     private func export() {
         attempt {
-            let data=try FoldbarBackup.current(model).data(resolve:FoldbarBackup.localApp)
+            let (data,missing)=try FoldbarBackup.current(model).export(resolve:FoldbarBackup.localApp)
             let panel=NSSavePanel()
             panel.title="Export Foldbar settings"
             panel.nameFieldStringValue="Foldbar Settings.json"
             panel.allowedContentTypes=[.json]
             panel.canCreateDirectories=true
             guard panel.runModal() == .OK, let url=panel.url else {return}
-            guard url.resolvingSymlinksInPath() != recovery?.resolvingSymlinksInPath() else {
+            guard !isRecovery(url) else {
                 throw BackupError("Pick another name to keep the automatic recovery copy.")
             }
             try data.write(to:url,options:.atomic)
             message="Saved "+url.lastPathComponent
+            if !missing.isEmpty {
+                message+=". These assigned apps weren’t found on this Mac:\n"+FoldbarBackup.list(missing)
+            }
         }
     }
     private func load(_ url:URL) {
         attempt {
             let original=FoldbarBackup.current(model)
-            let next=try FoldbarBackup.read(url,preserving:original,resolve:FoldbarBackup.localApp)
+            let file=try FoldbarBackup.contents(url)
+            // Local paths come from preferences, never from the file being read.
+            let kept=isRecovery(url) ? savedAssignments:[:]
+            let (next,missing)=try FoldbarBackup.decode(file,preserving:original,recovering:kept,resolve:FoldbarBackup.localApp)
             let changes=next.changes(from:original)
-            if changes.isEmpty {message="These settings already match Foldbar.";return}
-            preview=Preview(name:url.lastPathComponent,original:original,next:next,changes:changes)
+            if changes.isEmpty {
+                message="These settings already match Foldbar."
+                if !missing.isEmpty {message+=" These assignments need apps missing on this Mac:\n"+FoldbarBackup.list(missing)}
+                return
+            }
+            preview=Preview(file:file,kept:kept,missing:missing,name:url.lastPathComponent,original:original,next:next,changes:changes)
         }
     }
     private func choose() {
@@ -133,8 +158,12 @@ private struct BackupSheet:View {
                 throw BackupError("Your settings changed. Cancel and preview again before restoring.")
             }
             // Recheck destinations immediately before applying the exact model the user reviewed.
-            _=try p.next.data(resolve:FoldbarBackup.localApp)
-            try p.original.saveRecovery(to:recovery,resolve:FoldbarBackup.localApp)
+            let latest=try FoldbarBackup.decode(p.file,preserving:p.original,recovering:p.kept,resolve:FoldbarBackup.localApp)
+            guard latest.settings==p.next, latest.missing==p.missing else {
+                throw BackupError("An assigned app was moved, added or removed. Cancel and preview again before restoring.")
+            }
+            try p.original.saveRecovery(to:recovery)
+            UserDefaults.standard.set(try JSONEncoder().encode(p.original.assignments),forKey:Self.assignmentsKey)
             try p.next.apply(model)
             preview=nil
             message="Settings restored. The previous settings are available below."
@@ -149,6 +178,13 @@ private struct BackupSheet:View {
                 Text(p.name).font(.headline).lineLimit(1).truncationMode(.middle)
                 ScrollView {
                     LazyVStack(alignment:.leading,spacing:9) {
+                        if !p.missing.isEmpty {
+                            WarningLabel("Apps missing on this Mac. These assignments will be left unassigned:").fontWeight(.medium)
+                            ForEach(p.missing.indices,id:\.self) {i in
+                                Text(p.missing[i]).frame(maxWidth:.infinity,alignment:.leading)
+                            }
+                            Divider()
+                        }
                         ForEach(p.changes.indices,id:\.self) { i in
                             Text(p.changes[i]).frame(maxWidth:.infinity,alignment:.leading)
                             if i+1<p.changes.count {Divider()}
@@ -174,8 +210,9 @@ private struct BackupSheet:View {
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             }
             if !message.isEmpty {
-                Label(message,systemImage:failed ? "exclamationmark.triangle":"checkmark.circle")
-                    .font(.callout).foregroundStyle(failed ? Color.orange:.primary).fixedSize(horizontal:false,vertical:true)
+                Group {
+                    if failed {WarningLabel(message)} else {Label(message,systemImage:"checkmark.circle")}
+                }.font(.callout).fixedSize(horizontal:false,vertical:true)
             }
             HStack {
                 Spacer()
@@ -215,8 +252,8 @@ extension FoldbarBackup {
         next.snooze?.preferred = .custom
         next.options.pins=[.cpu,.ram,.gpu]
         next.alerts[.cpu].duration=120
-        let encoded=try next.data(resolve:{_ in nil})
-        let restored=try Self.decode(encoded,preserving:old,resolve:{_ in nil})
+        let encoded=try next.export(resolve:{_ in nil}).data
+        let restored=try Self.decode(encoded,preserving:old,resolve:{_ in nil}).settings
         try restored.apply(model)
         precondition(Self.current(model)==next && engine.practice)
         precondition(engine.deadline==end && engine.reminderSent && engine.notices.count==1)
@@ -226,7 +263,7 @@ extension FoldbarBackup {
         legacy.reminder=nil
         legacy.snooze=nil
         let oldFile=try JSONEncoder().encode(legacy)
-        let upgrade=try Self.decode(oldFile,preserving:Self.current(model),resolve:{_ in nil})
+        let upgrade=try Self.decode(oldFile,preserving:Self.current(model),resolve:{_ in nil}).settings
         try upgrade.apply(model)
         precondition(monitor.options==old.options && monitor.snooze==next.snooze && engine.reminder==next.reminder)
         precondition(engine.reminderSent && engine.deadline==end && monitor.snoozeUntil==until)
