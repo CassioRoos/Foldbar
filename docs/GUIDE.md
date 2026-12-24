@@ -2,7 +2,7 @@
 
 [Home](../README.md) · [Picture tour](TOUR.md) · [First code change](../CONTRIBUTING.md) · [Changelog](../CHANGELOG.md)
 
-This guide describes 2.9.1, which isn’t released yet. Screenshots are from 2.9 and may differ in small details.
+This guide describes 2.9.1, which isn’t released yet.
 
 ## Menu bar
 

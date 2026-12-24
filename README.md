@@ -57,7 +57,7 @@ Apple explains this in [Safely open apps on your Mac](https://support.apple.com/
 
 **Using Page scroll?** It needs Accessibility permission, and macOS may treat an updated copy as a different app. If scrolling stops after an update, remove Foldbar under **System Settings → Privacy & Security → Accessibility** and add it again.
 
-**These pages describe 2.9.1**, which isn’t released yet. The 2.9 download looks a little different and starts gestures in **Live**. The [changelog](CHANGELOG.md) lists what changed. Screenshots are from 2.9 too, so small details may differ.
+**These pages describe 2.9.1**, which isn’t released yet. The 2.9 download looks a little different and starts gestures in **Live**. The [changelog](CHANGELOG.md) lists what changed.
 
 <details>
 <summary>Prefer Terminal? Download and verify Foldbar 2.9 with curl</summary>

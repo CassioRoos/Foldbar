@@ -2,7 +2,7 @@
 
 [Home](../README.md) · [Download](https://github.com/CassioRoos/Foldbar/releases/download/v2.9.0/Foldbar.dmg) · [Full guide](GUIDE.md)
 
-Start with one icon, one gesture and one useful reading. The examples use sample assignments, readings and events. The screenshots are from 2.9, so a few details differ from the 2.9.1 steps described here. You can follow the tour without a physical trackpad.
+Start with one icon, one gesture and one useful reading. The examples use sample assignments, readings and events. You can follow the tour without a physical trackpad.
 
 [Menu bar](#1-fold-one-icon) · [Gestures](#2-find-your-finger) · [Symbols](#4-draw-a-shortcut) · [Stats](#5-see-what-your-mac-is-doing) · [Timers](#7-keep-a-download-running) · [Activity](#8-read-the-dot) · [Checks](#9-check-and-save-your-layout)
 
