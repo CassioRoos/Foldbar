@@ -1,9 +1,11 @@
 import Foundation
 import CoreGraphics
 import Darwin
+import os
 
 enum Contact:Sendable {
-    case point(CGPoint), lifted, cancel
+    // A touch has just landed. A point may have been resting before the stream started.
+    case touch(CGPoint), point(CGPoint), lifted, cancel
     static func decode(_ data:UnsafeRawPointer?, _ count:Int)->Contact? {
         if count == 0 { return .lifted }
         // Only inspect the first contact. Never assume an array stride on a new OS.
@@ -14,7 +16,8 @@ enum Contact:Sendable {
         let x = data.loadUnaligned(fromByteOffset:32,as:Float.self)
         let y = data.loadUnaligned(fromByteOffset:36,as:Float.self)
         guard (0...1).contains(x), (0...1).contains(y) else {return .cancel}
-        return .point(CGPoint(x:Double(x),y:1-Double(y)))
+        let place = CGPoint(x:Double(x),y:1-Double(y))
+        return state == 3 ? .touch(place) : .point(place)
     }
 }
 
@@ -25,6 +28,7 @@ enum Contact:Sendable {
     private typealias Callback = @convention(c) (Device?,UnsafeRawPointer?,Int,Double,Int)->Void
     private typealias Create = @convention(c) ()->Device?
     private typealias Attach = @convention(c) (Device,Callback)->Void
+    private typealias Release = @convention(c) (Device)->Void
     private typealias Start = @convention(c) (Device,Int32)->Int32
     private typealias Stop = @convention(c) (Device)->Int32
     private typealias Check = @convention(c) (Device)->Bool
@@ -32,6 +36,19 @@ enum Contact:Sendable {
     private var startDevice:Start?
     private var stopDevice:Stop?
     private var running:Check?
+    private var detach:Attach?
+    private var release:Release?
+    // Held while a frame is read. Closing it guarantees that no callback still uses a
+    // device's memory, and frames from a retired device are dropped.
+    private nonisolated static let intake = OSAllocatedUnfairLock(initialState:false)
+    private nonisolated static let callback:Callback = { _,data,count,_,_ in
+        let received = ProcessInfo.processInfo.systemUptime
+        guard let frame = TouchSource.intake.withLockUnchecked({ open in open ? Contact.decode(data,count) : nil }) else { return }
+        DispatchQueue.main.async {
+            let reader = TouchSource.shared
+            if received >= reader.epoch { reader.sink?(frame) }
+        }
+    }
     private var handle: UnsafeMutableRawPointer?
     private var sink:((Contact)->Void)?
     private var epoch:TimeInterval = 0
@@ -47,23 +64,44 @@ enum Contact:Sendable {
         handle = h
         guard let make = dlsym(h,"MTDeviceCreateDefault"),
               let attach = dlsym(h,"MTRegisterContactFrameCallback"),
+              let detach = dlsym(h,"MTUnregisterContactFrameCallback"),
               let start = dlsym(h,"MTDeviceStart"), let stop = dlsym(h,"MTDeviceStop"),
+              let release = dlsym(h,"MTDeviceRelease"),
               let check = dlsym(h,"MTDeviceIsRunning"),
               let builtIn = dlsym(h,"MTDeviceIsBuiltIn"),
-              let d = unsafeBitCast(make,to:Create.self)(), unsafeBitCast(builtIn,to:Check.self)(d) else { return }
+              let d = unsafeBitCast(make,to:Create.self)() else { return }
+        let free = unsafeBitCast(release,to:Release.self)
+        guard unsafeBitCast(builtIn,to:Check.self)(d) else {free(d);return}
         device = d
+        self.release = free
+        self.detach = unsafeBitCast(detach,to:Attach.self)
         startDevice = unsafeBitCast(start,to:Start.self)
         stopDevice = unsafeBitCast(stop,to:Stop.self)
         running = unsafeBitCast(check,to:Check.self)
-        let callback:Callback = { _,data,count,_,_ in
-            let received = ProcessInfo.processInfo.systemUptime
-            guard let frame = Contact.decode(data,count) else { return }
-            DispatchQueue.main.async {
-                let reader = TouchSource.shared
-                if received >= reader.epoch { reader.sink?(frame) }
+        unsafeBitCast(attach,to:Attach.self)(d,Self.callback)
+        Self.intake.withLock{$0 = true}
+    }
+    // Stopping and starting the same device doesn't clear every fault, for example after
+    // the trackpad service restarts. Drop the device completely and create it again.
+    func rebuild() {
+        stopRequest?.cancel()
+        stopRequest=nil
+        sink=nil
+        if let d=device {
+            Self.intake.withLock{$0 = false}
+            detach?(d,Self.callback)
+            if started || live {_ = stopDevice?(d)}
+            started=false
+            device=nil
+            // The framework may still be returning from its last callback.
+            if let release {
+                let retired=UInt(bitPattern:d)
+                DispatchQueue.main.asyncAfter(deadline:.now()+1) {
+                    if let old=UnsafeMutableRawPointer(bitPattern:retired) {release(old)}
+                }
             }
         }
-        unsafeBitCast(attach,to:Attach.self)(d,callback)
+        prepare()
     }
     func start(_ handler:@escaping(Contact)->Void) -> Bool {
         prepare()

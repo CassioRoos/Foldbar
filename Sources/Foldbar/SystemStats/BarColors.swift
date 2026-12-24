@@ -12,6 +12,23 @@ enum Band:Int,CaseIterable {
     var name:String {["Normal","Warning","Critical"][rawValue]}
     var icon:String {["checkmark.circle","exclamationmark.triangle","exclamationmark.octagon.fill"][rawValue]}
 }
+// Color marks the icon only, so the message keeps full contrast in both appearances.
+struct WarningIcon:View {
+    var body:some View {
+        Image(systemName:"exclamationmark.triangle.fill").symbolRenderingMode(.palette)
+            .foregroundStyle(.black,.orange).accessibilityLabel("Needs attention")
+    }
+}
+struct WarningLabel:View {
+    let text:String
+    init(_ text:String) {self.text=text}
+    var body:some View {
+        HStack(alignment:.firstTextBaseline,spacing:7) {
+            WarningIcon()
+            Text(text).foregroundStyle(.primary).fixedSize(horizontal:false,vertical:true)
+        }.accessibilityElement(children:.combine)
+    }
+}
 struct RGB:Equatable,Codable {
     let hex:Int
     init(_ hex:Int){ self.hex=hex & 0xffffff }
@@ -136,9 +153,18 @@ struct InkSettings:Codable,Equatable {
         }
     }
     static func restore(_ defaults:UserDefaults = .standard)->Self {
-        if let data=defaults.data(forKey:key),var saved=try? JSONDecoder().decode(Self.self,from:data) {
-            for m in Metric.allCases where !saved[m].valid(m) {saved[m]=m.standard}
-            return saved
+        if let data=defaults.data(forKey:key) {
+            // List every rule so a missing field inside one is filled as well.
+            var base=Self()
+            for m in Metric.allCases {base[m]=m.standard}
+            if var saved=SavedData.decode(data,filling:base) {
+                if !saved.valid {
+                    SavedData.setAside(data,key:key,in:defaults)
+                    saved.rules=saved.rules.filter{name,rule in Metric(rawValue:name).map(rule.valid) ?? false}
+                }
+                return saved
+            }
+            SavedData.setAside(data,key:key,in:defaults)
         }
         // Preserve explicit 2.6 overrides. The old default pair gets the new health palette.
         struct Legacy:Decodable {

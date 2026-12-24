@@ -55,15 +55,19 @@ struct Release: Equatable, Sendable {
         return release
     }
 
-    static func latest() async throws -> Release {
-        let endpoint = URL(string: "https://api.github.com/repos/CassioRoos/Foldbar/releases/latest")!
-        let config = URLSessionConfiguration.ephemeral
+    // The numeric address keeps working if the account or repository is renamed. The named one
+    // starts redirecting, and a new owner of the old name could answer in its place.
+    static let endpoint = URL(string: "https://api.github.com/repositories/1509336398/releases/latest")!
+
+    static func latest() async throws -> Release { try await latest(using: .ephemeral) }
+
+    static func latest(using config: URLSessionConfiguration) async throws -> Release {
         config.urlCache = nil
         config.httpCookieStorage = nil
         config.urlCredentialStorage = nil
         config.timeoutIntervalForRequest = 12
         config.timeoutIntervalForResource = 20
-        let session = URLSession(configuration: config)
+        let session = URLSession(configuration: config, delegate: StayPut(), delegateQueue: nil)
         defer { session.invalidateAndCancel() }
         var request = URLRequest(url: endpoint)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
@@ -71,5 +75,11 @@ struct Release: Equatable, Sendable {
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse, http.url == endpoint else { throw Failure.invalid }
         return try parse(data, status: http.statusCode)
+    }
+
+    // A redirect arrives as a plain 3xx answer, so no other address is ever contacted.
+    private final class StayPut: NSObject, URLSessionTaskDelegate {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest) async -> URLRequest? { nil }
     }
 }

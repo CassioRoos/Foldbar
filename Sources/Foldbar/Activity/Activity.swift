@@ -22,7 +22,7 @@ struct ActivitySettings:View {
             HStack(spacing:12) {
                 VStack(alignment:.leading,spacing:5) {
                     Text("What lights up the arrow").font(.headline)
-                    Text("The newest event sets the dot until you clear the list.").font(.callout).foregroundStyle(.secondary)
+                    Text("The newest event in the list sets the dot. Dismiss events or clear the list to turn it off.").font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button("Test dot"){engine.add(.test)}
@@ -44,11 +44,11 @@ struct ActivitySettings:View {
                     Button("System Stats…",action:stats)
                 }
             }.padding(15).background(Color.primary.opacity(0.045),in:RoundedRectangle(cornerRadius:14))
-            HStack(spacing:20) {
-                dot(.orange,"New event")
-                dot(.red,"Failure or critical alert")
-                dot(.blue,"Practice")
-                dot(.green,"Keep Awake")
+            LazyVGrid(columns:[GridItem(.adaptive(minimum:166),spacing:12,alignment:.leading)],alignment:.leading,spacing:6) {
+                dot(.orange,"Orange · New event")
+                dot(.red,"Red · Failure or critical")
+                dot(.blue,"Blue · Practice")
+                dot(.green,"Green · Keep Awake")
             }
             Text("Blue and green show only when the list is empty. Foldbar doesn’t read other apps’ notifications.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
@@ -58,7 +58,7 @@ struct ActivitySettings:View {
                 Spacer()
                 Button("Clear list"){engine.clear()}.disabled(engine.notices.isEmpty)
             }
-            ScrollView {
+            VStack(spacing:0) {
                 if engine.notices.isEmpty {
                     VStack(spacing:6) {
                         Image(systemName:"bell").font(.title2).foregroundStyle(.secondary)
@@ -68,10 +68,16 @@ struct ActivitySettings:View {
                 }
                 ForEach(engine.notices){ item in
                     HStack(spacing:9) {
-                        Circle().fill(item.kind.isUrgent ? Color.red:Color.orange).frame(width:7,height:7)
-                        Image(systemName:item.kind.icon).frame(width:20)
+                        // Urgent rows change shape as well as color.
+                        Image(systemName:item.kind.isUrgent ? "exclamationmark.triangle.fill":"circle.fill")
+                            .font(.system(size:item.kind.isUrgent ? 12:7)).foregroundStyle(item.kind.isUrgent ? Color.red:.orange).frame(width:14)
+                            .accessibilityLabel(item.kind.isUrgent ? "Failure or critical alert":"Event")
+                        Image(systemName:item.kind.icon).frame(width:20).accessibilityHidden(true)
                         Text(item.title).lineLimit(2).help(item.title)
                         Spacer()
+                        if engine.canExtend(from:item) {
+                            Button("Add 15 minutes"){engine.extendSession()}.help("Extend this Keep Awake session by 15 minutes")
+                        }
                         Text(item.date,style:.time).monospacedDigit().foregroundStyle(.secondary)
                         Button {
                             engine.notices.removeAll{$0.id==item.id}
@@ -80,12 +86,12 @@ struct ActivitySettings:View {
                         .buttonStyle(.plain).help("Dismiss this event").accessibilityLabel("Dismiss "+item.title)
                     }.padding(.horizontal,10).padding(.vertical,5)
                 }
-            }.frame(maxWidth:.infinity,maxHeight:.infinity)
+            }.frame(maxWidth:.infinity)
         }.sheet(isPresented:$setup){ActivitySetup(engine:engine)}
     }
     func source<C:View>(_ icon:String,_ name:String,_ detail:String,@ViewBuilder _ controls:()->C)->some View {
         HStack(spacing:12) {
-            Image(systemName:icon).font(.title3).foregroundStyle(.blue).frame(width:25)
+            Image(systemName:icon).font(.title3).foregroundStyle(.blue).frame(width:25).accessibilityHidden(true)
             VStack(alignment:.leading,spacing:3) {
                 Text(name).fontWeight(.medium)
                 Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
@@ -95,7 +101,14 @@ struct ActivitySettings:View {
         }.frame(minHeight:41)
     }
     func dot(_ color:Color,_ name:String)->some View {
-        HStack(spacing:6){Circle().fill(color).frame(width:8,height:8);Text(name).font(.callout)}
+        HStack(spacing:6){Circle().fill(color).frame(width:8,height:8).accessibilityHidden(true);Text(name).font(.callout)}
+    }
+}
+
+extension Engine {
+    // Offer more time only on the newest reminder, and only while its timer still runs.
+    func canExtend(from item:Notice)->Bool {
+        item.kind == .reminder && active && deadline != nil && reminderSent && notices.first{$0.kind == .reminder}?.id==item.id
     }
 }
 

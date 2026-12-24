@@ -1,5 +1,134 @@
 import AppKit
 @main enum MonitorTests {
+    private static func alertGuards() {
+        let rule=StatAlertRule(trigger:.warning,duration:10,cooldown:3600)
+        var timeline=StatAlertTimeline()
+        func fired(_ m:Metric,_ now:Double,_ band:Band?,asleep:Double=0)->Bool {
+            timeline.update(m,rule:rule,band:band,now:now,elapsed:now+asleep,maxGap:10)
+        }
+        // Two hours of sleep count toward the cooldown but never toward the interval.
+        precondition(!fired(.cpu,0,.warning) && fired(.cpu,10,.warning) && !fired(.cpu,11,.normal))
+        precondition(!fired(.cpu,12,.warning) && !fired(.cpu,22,.warning))
+        timeline.interrupt()
+        precondition(!fired(.cpu,23,.warning,asleep:7200) && !fired(.cpu,32,.warning,asleep:7200))
+        precondition(fired(.cpu,33,.warning,asleep:7200))
+        // A network gap keeps a delivered alert latched.
+        let upload=StatRule(.current,10,50)
+        func network(_ value:Double?)->Band? {upload.band(.up,upload.level(.up,value:value,average:nil,pressure:nil))}
+        precondition(!fired(.up,0,network(20_000_000)) && fired(.up,10,network(20_000_000)))
+        precondition(network(nil)==nil && !fired(.up,11,network(nil)))
+        timeline.interrupt()
+        for t in 12...40 {precondition(!fired(.up,Double(t),network(20_000_000),asleep:7200))}
+        // A low battery waits for battery power, and plugging in does not rearm it.
+        precondition(rule.observed(.battery,.critical,onBattery:false)==nil && rule.observed(.battery,.critical,onBattery:true) == .critical)
+        precondition(rule.observed(.battery,.normal,onBattery:false) == .normal && rule.observed(.cpu,.critical,onBattery:false) == .critical)
+        for t in 0...20 {precondition(!fired(.battery,Double(t),rule.observed(.battery,.critical,onBattery:false)))}
+        precondition(!fired(.battery,21,.warning) && fired(.battery,31,.warning))
+        precondition(!fired(.battery,32,rule.observed(.battery,.warning,onBattery:false)))
+        for t in 33...60 {precondition(!fired(.battery,Double(t),.warning,asleep:7200))}
+        let start=StatAlertTimeline.elapsed
+        precondition(start>=ProcessInfo.processInfo.systemUptime-1)
+        print("Passed cooldown across sleep, network gaps and battery alerts on external power")
+    }
+    @MainActor private static func savedSettings(_ d:UserDefaults) throws {
+        func edit<T:Encodable>(_ value:T,_ change:(inout [String:Any])->Void) throws->Data {
+            var object=try JSONSerialization.jsonObject(with:JSONEncoder().encode(value)) as! [String:Any]
+            change(&object)
+            return try JSONSerialization.data(withJSONObject:object)
+        }
+        func aside(_ key:String)->Data? {d.data(forKey:key+".unreadable")}
+        let keys=[BarOptions.key,InkSettings.key,StatAlertSettings.key,SnoozeSettings.key,SnoozeSession.key]
+        func reset() {for key in keys {d.removeObject(forKey:key);d.removeObject(forKey:key+".unreadable")}}
+        reset()
+        d.removeObject(forKey:"barInk")
+        defer {reset()}
+        var bar=BarOptions()
+        bar.pins=[.gpu,.disk]
+        bar.interval=10
+        d.set(try edit(bar){$0["bits"]=nil;$0["future"]=1},forKey:BarOptions.key)
+        var ink=InkSettings()
+        ink[.cpu].warning=41
+        ink.part = .graph
+        d.set(try edit(ink){
+            var rules=$0["rules"] as! [String:Any],cpu=rules["CPU"] as! [String:Any]
+            cpu["violetPeak"]=nil
+            rules["CPU"]=cpu
+            $0["rules"]=rules
+            $0["contrast"]=nil
+        },forKey:InkSettings.key)
+        var alerts=StatAlertSettings()
+        alerts[.disk]=StatAlertRule(trigger:.critical,duration:120,cooldown:900)
+        d.set(try edit(alerts){
+            var rules=$0["rules"] as! [String:Any],disk=rules["Storage free"] as! [String:Any]
+            disk["cooldown"]=nil
+            rules["Storage free"]=disk
+            $0["rules"]=rules
+        },forKey:StatAlertSettings.key)
+        var snooze=SnoozeSettings()
+        snooze.customMinutes=77
+        d.set(try edit(snooze){$0["morningMinute"]=nil},forKey:SnoozeSettings.key)
+        let until=Date().addingTimeInterval(600)
+        d.set(try edit(SnoozeSession(until:until,guards:[:])){$0["guards"]=nil},forKey:SnoozeSession.key)
+        precondition(BarOptions.restore(d)==bar && SnoozeSettings.restore(d)==snooze)
+        let colors=InkSettings.restore(d)
+        precondition(colors.part == .graph && colors.contrast == .auto && colors[.cpu]==ink[.cpu] && colors.valid)
+        precondition(StatAlertSettings.restore(d)[.disk]==StatAlertRule(trigger:.critical,duration:120,cooldown:300))
+        precondition(SnoozeSession.restore(d).map{abs($0.until.timeIntervalSince(until))<0.001 && $0.guards.isEmpty} == true)
+        precondition(keys.allSatisfy{aside($0)==nil})
+        // Guards written by 2.9 as wall times still load.
+        d.set(Data(#"{"until":800000000,"guards":["CPU",{"latched":true,"lastSent":799990000}]}"#.utf8),forKey:SnoozeSession.key)
+        let old=SnoozeSession.restore(d,now:Date(timeIntervalSinceReferenceDate:799_999_000))
+        precondition(old?.guards[.cpu]==SnoozeSession.Guard(latched:true,lastSent:Date(timeIntervalSinceReferenceDate:799_990_000)))
+        let broken=Data("damaged".utf8)
+        for key in keys {d.set(broken,forKey:key)}
+        precondition(BarOptions.restore(d)==BarOptions() && InkSettings.restore(d)==InkSettings() && StatAlertSettings.restore(d)==StatAlertSettings())
+        precondition(SnoozeSettings.restore(d)==SnoozeSettings() && SnoozeSession.restore(d)==nil)
+        precondition(keys.allSatisfy{aside($0)==broken && d.data(forKey:$0)==broken})
+        // A reading from another version is dropped without losing the known rules.
+        d.set(try edit(alerts){
+            var rules=$0["rules"] as! [String:Any]
+            rules["Fan speed"]=rules["Storage free"]
+            $0["rules"]=rules
+        },forKey:StatAlertSettings.key)
+        precondition(StatAlertSettings.restore(d)==alerts && aside(StatAlertSettings.key) != broken)
+        print("Passed filled, damaged and unknown saved stat settings")
+    }
+    @MainActor private static func layoutUndo(_ d:UserDefaults) throws {
+        let meter=Monitor(defaults:d)
+        let original=meter.options
+        defer {d.removeObject(forKey:BarOptions.key)}
+        var edited=original
+        edited.pins=[.disk]
+        edited.bits=true
+        meter.options=edited
+        precondition(meter.undoOptions==nil)
+        meter.replaceOptions(BarOptions())
+        precondition(meter.options==BarOptions() && meter.undoOptions==edited)
+        meter.undoReplacement()
+        precondition(meter.options==edited && meter.undoOptions==nil && BarOptions.restore(d)==edited)
+        meter.replaceOptions(BarOptions())
+        meter.options.interval=10
+        precondition(meter.undoOptions==nil)
+        meter.replaceOptions(meter.options)
+        precondition(meter.undoOptions==nil && meter.trend(.cpu)=="No history yet")
+        print("Passed undo for presets and reset")
+    }
+    // The saved guards show whether an edit forgot a delivered alert.
+    @MainActor private static func ruleEdits(_ d:UserDefaults) throws {
+        defer {for key in [StatAlertSettings.key,SnoozeSession.key] {d.removeObject(forKey:key)}}
+        var rules=StatAlertSettings()
+        rules[.cpu]=StatAlertRule(trigger:.warning,duration:60,cooldown:300)
+        d.set(try JSONEncoder().encode(rules),forKey:StatAlertSettings.key)
+        SnoozeSession(until:Date().addingTimeInterval(600),guards:[.cpu:.init(latched:true,lastSent:Date())]).store(d)
+        let meter=Monitor(defaults:d)
+        meter.alerts[.cpu].cooldown=0
+        meter.alerts[.cpu].duration=10
+        precondition(SnoozeSession.restore(d)?.guards[.cpu]?.latched == true)
+        meter.alerts[.cpu].trigger = .critical
+        precondition(SnoozeSession.restore(d)?.guards.isEmpty == true)
+        meter.resumeAlerts()
+        print("Passed cooldown and duration edits after a delivered alert")
+    }
     @MainActor static func main() async throws {
         var colors=InkSettings()
         for m in Metric.allCases {
@@ -40,9 +169,16 @@ import AppKit
         precondition(RGB(RGB(0x60CDEF).color)==RGB(0x60CDEF))
         precondition(RGB(0).foreground(light:true) != RGB(0))
         precondition(RGB(0xffffff).foreground(light:false) != RGB(0xffffff))
-        let suite="FoldbarTest."+UUID().uuidString
+        // A suite named by path lives in this folder. The preferences daemon would write an
+        // empty file back to ~/Library/Preferences seconds after a named suite was removed.
+        let folder=FileManager.default.temporaryDirectory.appendingPathComponent("FoldbarTest."+UUID().uuidString,isDirectory:true)
+        try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+        let suite=folder.appendingPathComponent("Settings").path
         let d=UserDefaults(suiteName:suite)!
-        defer {d.removePersistentDomain(forName:suite)}
+        defer {
+            d.removePersistentDomain(forName:suite)
+            try? FileManager.default.removeItem(at:folder)
+        }
         let old=#"{"ramPeak":"Soft red","cpuPeak":"Red to violet","hot":83,"ram":"Percentage","contrast":"Dark text","warm":55,"part":"Graphs","cpu":"Monochrome"}"#
         d.set(Data(old.utf8),forKey:"barInk")
         let upgraded=InkSettings.restore(d)
@@ -76,7 +212,7 @@ import AppKit
         let critical=StatAlertRule(trigger:.critical,duration:10,cooldown:0)
         var timeline=StatAlertTimeline()
         func fired(_ time:TimeInterval,_ band:Band?,_ m:Metric = .cpu,_ rule:StatAlertRule?=nil)->Bool {
-            timeline.update(m,rule:rule ?? rules[m],band:band,now:time,maxGap:10)
+            timeline.update(m,rule:rule ?? rules[m],band:band,now:time,elapsed:time,maxGap:10)
         }
         for m in Metric.allCases {
             precondition(!fired(0,.critical,m))
@@ -110,6 +246,8 @@ import AppKit
         d.set(try JSONEncoder().encode(rules),forKey:StatAlertSettings.key)
         precondition(StatAlertSettings.restore(d).enabledCount==0)
         print("Passed display fit, all 12 sustained triggers, sleep, gaps, cooldown, recovery, validation and persistence")
+        alertGuards()
+        try savedSettings(d)
         let snoozeDefaults=SnoozeSettings()
         precondition(snoozeDefaults.valid && snoozeDefaults.preferred == .hour)
         var eastern=Calendar(identifier:.gregorian)
@@ -142,21 +280,23 @@ import AppKit
         precondition(custom.valid)
         var paused=StatAlertTimeline()
         func observed(_ n:Double,_ band:Band?)->Bool {
-            paused.update(.cpu,rule:warning,band:band,now:n,maxGap:10)
+            paused.update(.cpu,rule:warning,band:band,now:n,elapsed:n,maxGap:10)
         }
         precondition(!observed(0,.warning))
         paused.interrupt()
         precondition(!paused.observePaused(.cpu,rule:warning,band:.critical))
         precondition(!observed(10,.critical) && observed(20,.critical))
-        let snapshot=paused.guards(now:spring,uptime:25)
+        let snapshot=paused.guards(now:spring,elapsed:25)
         paused=StatAlertTimeline()
-        paused.restoreGuards(snapshot,now:spring.addingTimeInterval(10),uptime:35)
+        paused.restoreGuards(snapshot,now:spring.addingTimeInterval(10),elapsed:35)
         precondition(!observed(35,.warning) && !observed(45,.critical))
         precondition(!paused.observePaused(.cpu,rule:warning,band:nil))
         precondition(paused.observePaused(.cpu,rule:warning,band:.normal))
         paused.interrupt()
         precondition(!observed(50,.critical) && !observed(60,.critical) && !observed(70,.critical))
         precondition(observed(80,.critical))
+        try layoutUndo(d)
+        try ruleEdits(d)
         let meter=Monitor(defaults:d)
         var redraws=0
         meter.redraw={redraws+=1}
@@ -198,7 +338,19 @@ import AppKit
         let b=CounterSample(time:3,ticks:[110,60,210,0],traffic:[1:(800,340),2:(800000,20000)])
         precondition(b.cpu(since:a)==25 && b.speeds(since:a)?.0==350 && b.speeds(since:a)?.1==20)
         precondition(a.cpu(since:a)==nil && a.speeds(since:a)==nil)
-        precondition(CounterSample(time:4,traffic:[1:(10,30)]).speeds(since:b)?.0==0)
+        // Restarted counters and interfaces without a baseline are gaps, not idle readings.
+        precondition(CounterSample(time:4,traffic:[1:(10,30)]).speeds(since:b)==nil)
+        precondition(CounterSample(time:4,traffic:[1:(900,30),2:(900000,30000)]).speeds(since:b)==nil)
+        precondition(CounterSample(time:4,traffic:[3:(10,30)]).speeds(since:b)==nil)
+        precondition(CounterSample(time:4).speeds(since:b)==nil)
+        let wrap:UInt64=1<<32
+        let before=CounterSample(time:1,traffic:[1:(wrap-1000,wrap-10)])
+        let after=CounterSample(time:3,traffic:[1:(wrap+3000,wrap+90)])
+        precondition(after.speeds(since:before)?.0==2000 && after.speeds(since:before)?.1==50)
+        var gate=GraphicsGate()
+        precondition(gate.read(now:100,{40})==nil && gate.read(now:100.2,{0})==nil)
+        precondition(gate.read(now:101,{30})==30 && gate.read(now:101.1,{0})==30 && gate.read(now:134,{12})==12)
+        precondition(gate.read(now:500,{80})==nil && gate.read(now:501,{nil})==nil && gate.read(now:502,{7})==7)
         precondition(Reading.bytes(125000,bits:true)=="1.0Mb/s")
         let reader=SensorReader()
         let first=await reader.sample(gpu:false)

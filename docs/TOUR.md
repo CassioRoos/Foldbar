@@ -2,21 +2,21 @@
 
 [Home](../README.md) · [Download](https://github.com/CassioRoos/Foldbar/releases/download/v2.9.0/Foldbar.dmg) · [Full guide](GUIDE.md)
 
-Start with one icon, one gesture and one useful reading. The examples use sample assignments, readings and events from the 2.9 series. You can follow the tour without a physical trackpad.
+Start with one icon, one gesture and one useful reading. The examples use sample assignments, readings and events. The screenshots are from 2.9, so a few details differ from the 2.9.1 steps described here. You can follow the tour without a physical trackpad.
 
 [Menu bar](#1-fold-one-icon) · [Gestures](#2-find-your-finger) · [Symbols](#4-draw-a-shortcut) · [Stats](#5-see-what-your-mac-is-doing) · [Timers](#7-keep-a-download-running) · [Activity](#8-read-the-dot) · [Checks](#9-check-and-save-your-layout)
 
 ## 1. Fold one icon
 
-Right-click the arrow and choose **Foldbar Settings… → Menu Bar**. If the button says **Show icons**, click it first. Now hold **⌘** and drag a movable icon in the Mac’s menu bar to the left of the thin divider. Leave the arrow on the right. The picture inside settings shows where things go.
+Right-click the arrow and choose **Foldbar Settings… → Menu Bar**. If the button says **Show icons**, click it first. Now hold the **left ⌘** key and drag a movable icon in the Mac’s menu bar to the left of the thin divider. Leave the arrow on the right. The picture inside settings shows where things go.
 
 ![Menu Bar settings showing the foldable group in blue, the divider and the arrow](images/menu-bar.png)
 
-Click the arrow or press **Control–Option–B**. Your icon disappears. Repeat to bring it back. Keep essentials such as Wi-Fi on the right. **Reveal on hover** gives you a quick peek. **Open at login** starts Foldbar when you sign in.
+Click the arrow or press **Control–Option–B**. Your icon disappears. Repeat to bring it back. Keep essentials such as Wi-Fi on the right. **Reveal on hover** gives you a quick peek, and a click on the arrow keeps the icons open. **Open at login** starts Foldbar when you sign in.
 
 ## 2. Find your finger
 
-Choose **Trackpad Map** and click **Practice** in the lower left. This changes the current session. **At launch** separately chooses how the next session starts and defaults to Live.
+Choose **Trackpad Map** and look under the map. New installs start in **Practice**, which only previews gestures. If you’re updating from an earlier version, click **Practice** to try this safely. **At launch** separately chooses how the next session starts.
 
 ![A white touch marker and mint outline identify the right strip while the blue Top 1 tile remains selected for editing](images/trackpad.png)
 
@@ -33,7 +33,7 @@ Press **Control–Option–G** for the Gesture Pad. This is also the mouse-frien
 ![Gesture Pad in Practice with Select area in the first position, a drawing surface and two level controls](images/pad.png)
 
 1. In **Practice**, click **Select area**. Look at the footer to confirm your choice.
-2. Switch to **Live**. Click **Select area** again. Drag to capture a rectangle or press **Esc** to cancel.
+2. Switch to **Live**. Click **Select area** again. Drag to capture a rectangle or press **Esc** to cancel. macOS may ask for Screen Recording permission.
 3. Try the same with your trackpad. With your fingers lifted, hold **right ⌘** until the cue appears. Touch the top row about a quarter of the way across and release the key.
 
 If the volume changes, you started too far left. Each gesture belongs to its starting zone, even when your finger crosses into another one.
@@ -74,7 +74,7 @@ For quiet time, choose **Activity → Snooze → Snooze settings…**. **Save** 
 
 ## 7. Keep a download running
 
-Go to **Keep Awake**. Choose a five-minute reminder, then start a 30-minute session. After 25 minutes, you get an Activity entry. With the banner enabled you can add 15 minutes from the reminder.
+Go to **Keep Awake**. Choose a five-minute reminder, then start a 30-minute session. After 25 minutes, you get an Activity entry. The banner is on by default and lets you add 15 minutes.
 
 ![Keep Awake settings with a default duration, a five-minute reminder and separate options for display sleep and startup](images/keep-awake.png)
 
@@ -88,7 +88,7 @@ Open **Activity → Test dot**. An orange dot appears on the arrow. Dismiss the 
 
 The newest event sets the color. **Orange** means there’s an event to see. **Red** marks a failed job or critical stat alert. When the list is empty, **blue** means Practice and **green** means Keep Awake when Practice is off.
 
-Choose **Connect & test…** to copy a command for your installed app. Run its five-second example in Terminal. Once it finishes, look for **Terminal job finished**. Only jobs you connect report back. Foldbar doesn’t read your Terminal history or other apps’ notifications. [Connect a real job or Apple Shortcut](GUIDE.md#terminal).
+Choose **Connect & test…** to copy a command for your installed app. Run its five-second example in Terminal. Once it finishes, look for **Terminal job finished**. Your own commands report back only when you connect them. Foldbar doesn’t read your Terminal history or other apps’ notifications. [Connect a real job or Apple Shortcut](GUIDE.md#terminal).
 
 ## 9. Check and save your layout
 

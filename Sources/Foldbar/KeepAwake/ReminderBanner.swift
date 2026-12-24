@@ -43,6 +43,32 @@ private struct ReminderCard:View {
     }
 }
 
+// The banner takes clicks without becoming key, so typing stays in the app you’re using.
+final class BannerPanel:NSPanel {
+    override var canBecomeKey:Bool {false}
+    override var canBecomeMain:Bool {false}
+}
+
+private final class BannerView:NSHostingView<ReminderCard> {
+    var onHover:((Bool)->Void)?
+    private var area:NSTrackingArea?
+    override func acceptsFirstMouse(for event:NSEvent?)->Bool {true}
+    // SwiftUI hover needs an active app. Foldbar is usually in the background here.
+    func trackPointer(inside:Bool) {
+        var options:NSTrackingArea.Options=[.mouseEnteredAndExited,.activeAlways,.inVisibleRect]
+        if inside {options.insert(.assumeInside)}
+        let area=NSTrackingArea(rect:.zero,options:options,owner:self)
+        addTrackingArea(area)
+        self.area=area
+    }
+    override func mouseEntered(with event:NSEvent) {
+        if event.trackingArea === area {onHover?(true)} else {super.mouseEntered(with:event)}
+    }
+    override func mouseExited(with event:NSEvent) {
+        if event.trackingArea === area {onHover?(false)} else {super.mouseExited(with:event)}
+    }
+}
+
 @MainActor final class ReminderBanner {
     private var panel:NSPanel?
     private var pending:DispatchWorkItem?
@@ -72,7 +98,7 @@ private struct ReminderCard:View {
             guard let self,ticket==self.generation else {return}
             self.dismiss()
         }
-        let content=NSHostingView(rootView:ReminderCard(message:message,deadline:deadline,extend:{ [weak self,weak engine] in
+        let content=BannerView(rootView:ReminderCard(message:message,deadline:deadline,extend:{ [weak self,weak engine] in
             guard let self,self.generation==ticket,let engine else {return}
             close()
             if Self.canExtend(captured:deadline,current:engine.deadline,now:Date()) {engine.extendSession()}
@@ -80,7 +106,7 @@ private struct ReminderCard:View {
         let available=screen.visibleFrame
         let size=content.fittingSize
         let origin=CGPoint(x:max(available.minX,available.maxX-size.width-16),y:max(available.minY,available.maxY-size.height-14))
-        let window=NSPanel(contentRect:NSRect(origin:origin,size:size),styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+        let window=BannerPanel(contentRect:NSRect(origin:origin,size:size),styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
         window.title=preview ? "Foldbar reminder preview":"Foldbar Keep Awake reminder"
         window.backgroundColor = .clear
         window.isOpaque=false
@@ -92,8 +118,23 @@ private struct ReminderCard:View {
         window.contentView=content
         panel=window
         window.orderFrontRegardless()
-        let timeout=DispatchWorkItem {close()}
-        pending=timeout
-        DispatchQueue.main.asyncAfter(deadline:.now()+(preview ? 6:15),execute:timeout)
+        var timeout=BannerTimeout(preview ? 6:15)
+        let hover={ [weak self] (inside:Bool) in
+            guard let self,ticket==self.generation else {return}
+            self.pending?.cancel()
+            self.pending=nil
+            if inside {timeout.pause(at:Date());return}
+            let item=DispatchWorkItem {close()}
+            self.pending=item
+            DispatchQueue.main.asyncAfter(deadline:.now()+timeout.start(at:Date()),execute:item)
+        }
+        let inside=window.frame.contains(NSEvent.mouseLocation)
+        content.onHover=hover
+        content.trackPointer(inside:inside)
+        hover(inside)
+        // The banner never takes focus, so VoiceOver needs to be told about it.
+        let spoken=message+(preview ? "":". To add 15 minutes, open Activity in Foldbar.")
+        NSAccessibility.post(element:window,notification:.announcementRequested,userInfo:[
+            .announcement:spoken,.priority:NSAccessibilityPriorityLevel.high.rawValue])
     }
 }

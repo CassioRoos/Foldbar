@@ -9,6 +9,7 @@ private enum MapItem: Equatable {
 struct TrackpadMap: View {
     @ObservedObject var engine:Engine
     @Binding var libraryOpen:Bool
+    @Environment(\.undoManager) private var undo
     @State private var selected:MapItem = .key(0)
     @State private var adding = false
     @State private var deleting = false
@@ -49,7 +50,7 @@ struct TrackpadMap: View {
             Button("Delete",role:.destructive) {
                 if let item = currentSymbol, item.base == nil {
                     selected = .key(0)
-                    engine.layout.symbols.removeAll{$0.id == item.id}
+                    engine.removeSymbol(item.id,undo:undo)
                 }
             }
         }
@@ -163,12 +164,11 @@ struct TrackpadMap: View {
     @ViewBuilder private var inspector:some View {
         switch selected {
         case .key(let n):
-            assignment(Layout.name(n), layout.buttons[n].action == .capture && layout.buttons[n].app == nil ? "Drag to capture an area. Press Esc to cancel." : layout.buttonHint(n), $engine.layout.buttons[n])
+            assignment(Layout.name(n), layout.buttons[n].action == .capture && layout.buttons[n].app == nil ? "Drag to capture an area. Press Esc to cancel." : layout.buttonHint(n),
+                       Binding(get:{layout.buttons[n]},set:{engine.assign($0,to:.button(n),undo:undo)}))
         case .symbol(let id):
             if let s = currentSymbol {
-                let target = Binding<Destination>(get:{layout.symbols.first{$0.id == id}?.target ?? Destination()},set:{value in
-                    if let index = engine.layout.symbols.firstIndex(where:{$0.id==id}) {engine.layout.symbols[index].target=value}
-                })
+                let target = Binding<Destination>(get:{layout.symbols.first{$0.id == id}?.target ?? Destination()},set:{engine.assign($0,to:.symbol(id),undo:undo)})
                 assignment(s.name,s.hint,target,removable:s.base == nil)
             }
         case .side(let left):
@@ -194,19 +194,29 @@ struct TrackpadMap: View {
             }
         }.padding(.horizontal,4)
     }
+    @ViewBuilder private var holdControls:some View {
+        Toggle("Hold",isOn:$engine.hold).toggleStyle(.switch).fixedSize()
+        Picker("Activation key",selection:$engine.layout.trigger) {
+            ForEach(Layout.triggers,id:\.self){Text($0).tag($0)}
+        }.labelsHidden().frame(width:102).disabled(!engine.hold)
+    }
+    @ViewBuilder private var delayControls:some View {
+        Text("Delay")
+        Slider(value:$engine.layout.delay,in:0.15...0.8,step:0.05).disabled(!engine.hold).frame(width:103).accessibilityLabel("Hold delay")
+        Text(String(format:"%.2f s",engine.layout.delay)).monospacedDigit()
+    }
+    private var zoneSwitch:some View {
+        Toggle("Physical zones",isOn:$engine.layout.physical).toggleStyle(.switch).fixedSize()
+    }
     private var options:some View {
         VStack(spacing:12) {
-            HStack(spacing:10) {
-                Toggle("Hold",isOn:$engine.hold).toggleStyle(.switch)
-                Picker("Activation key",selection:$engine.layout.trigger) {
-                    ForEach(["Right ⌘","Right ⌥","Right ⇧"],id:\.self){Text($0).tag($0)}
-                }.labelsHidden().frame(width:102).disabled(!engine.hold)
-                Spacer()
-                Text("Delay")
-                Slider(value:$engine.layout.delay,in:0.15...0.8,step:0.05).disabled(!engine.hold).frame(width:103).accessibilityLabel("Hold delay")
-                Text(String(format:"%.2f s",engine.layout.delay)).monospacedDigit()
-                Spacer()
-                Toggle("Physical zones",isOn:$engine.layout.physical).toggleStyle(.switch)
+            // A narrow window moves the delay to its own row.
+            ViewThatFits(in:.horizontal) {
+                HStack(spacing:10) {holdControls;Spacer();delayControls;Spacer();zoneSwitch}
+                VStack(spacing:12) {
+                    HStack(spacing:10) {holdControls;Spacer();zoneSwitch}
+                    HStack(spacing:10) {delayControls;Spacer()}
+                }
             }
             HStack(spacing:10) {
                 Text("Row height")

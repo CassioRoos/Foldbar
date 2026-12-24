@@ -77,41 +77,63 @@ struct FoldbarBackup:Codable,Equatable {
             throw BackupError("A shortcut, auto-hide delay or timer duration is invalid.")
         }
     }
-    private mutating func mapApps(export:Bool,resolve:Resolve) throws {
-        var installed=[String:String]()
-        func change(_ target:inout Destination) throws {
-            if target.app==nil && target.bundleID==nil {return}
-            guard target.action == .off, let id=target.bundleID, Self.validID(id),
-                  let path=target.app, export || path==Self.marker else {
-                throw BackupError("An application assignment is invalid. Choose the application again before exporting.")
-            }
-            guard let local=installed[id] ?? resolve(id) else {
-                throw BackupError("Couldn’t find the local application for \(id). Install it or reassign that gesture before continuing.")
-            }
-            installed[id]=local
-            if export && path != local {
-                throw BackupError("The installed copy of \(id) differs from your selection. Reassign it before exporting.")
-            }
-            target.app=export ? Self.marker:local
-        }
-        func visit(_ l:inout Layout) throws {
-            for i in l.buttons.indices {try change(&l.buttons[i])}
-            for i in l.symbols.indices {try change(&l.symbols[i].target)}
-        }
-        try visit(&layout)
-        for i in profiles.apps.indices {try visit(&profiles.apps[i].layout)}
+    private struct Place {
+        let key:String
+        let name:String
     }
-    func data(resolve:Resolve) throws -> Data {
+    private mutating func mapApps(_ change:(inout Destination,Place) throws->Void) rethrows {
+        func visit(_ l:inout Layout,_ id:String,_ owner:String) throws {
+            for i in l.buttons.indices {
+                try change(&l.buttons[i],Place(key:id+"/button/\(i)",name:owner+" · "+Layout.name(i)))
+            }
+            for i in l.symbols.indices {
+                try change(&l.symbols[i].target,Place(key:id+"/symbol/"+l.symbols[i].id,name:owner+" · "+l.symbols[i].name))
+            }
+        }
+        try visit(&layout,"","Default")
+        for i in profiles.apps.indices {
+            try visit(&profiles.apps[i].layout,profiles.apps[i].bundleID,profiles.apps[i].name)
+        }
+    }
+    // The file identifies apps by bundle ID only, wherever they are installed. Missing
+    // apps never block it. Each one is named so the person can reassign it.
+    func export(resolve:Resolve) throws->(data:Data,missing:[String]) {
         try validate()
         var portable=self
-        try portable.mapApps(export:true,resolve:resolve)
+        var missing=[String]()
+        try portable.mapApps { target,place in
+            if target.app==nil && target.bundleID==nil {return}
+            guard target.action == .off, target.app != nil else {
+                throw BackupError("An application assignment is invalid. Choose the application again before exporting.")
+            }
+            let name=place.name+" · "+target.title
+            guard let id=target.bundleID, Self.validID(id) else {
+                missing.append(name+" (left out, the app has no usable identifier)")
+                target=Destination()
+                return
+            }
+            if resolve(id)==nil {missing.append(name)}
+            target.app=Self.marker
+        }
         let encoder=JSONEncoder()
         encoder.outputFormatting=[.prettyPrinted,.sortedKeys]
         let result=try encoder.encode(portable)
         guard result.count<=Self.limit else {throw BackupError("This backup exceeds the 8 MB limit.")}
+        return (result,missing)
+    }
+    // App assignments of a recovery copy, kept in local preferences next to the layouts
+    // they came from. The file itself still holds no paths.
+    typealias Assignments=[String:Destination]
+    var assignments:Assignments {
+        var copy=self
+        var result=Assignments()
+        copy.mapApps { target,place in
+            if target.app != nil {result[place.key]=target}
+        }
         return result
     }
-    static func decode(_ data:Data,preserving current:Self?=nil,resolve:Resolve) throws->Self {
+    static func decode(_ data:Data,preserving current:Self?=nil,recovering kept:Assignments=[:],
+                       resolve:Resolve) throws->(settings:Self,missing:[String]) {
         guard data.count<=limit else {throw BackupError("Choose a Foldbar backup under 8 MB.")}
         let decoder=JSONDecoder()
         struct Header:Decodable {let schemaVersion:Int}
@@ -131,18 +153,38 @@ struct FoldbarBackup:Codable,Equatable {
             value.snooze=current.snooze
         }
         try value.validate()
-        try value.mapApps(export:false,resolve:resolve)
-        return value
+        var missing=[String]()
+        try value.mapApps { target,place in
+            let previous=kept[place.key]
+            if target.app==nil && target.bundleID==nil {
+                // An app without a usable ID was left out of the recovery copy.
+                if target.action == .off,let previous,previous.bundleID.map(validID) != true {target=previous}
+                return
+            }
+            guard target.action == .off, let id=target.bundleID, validID(id), target.app==marker else {
+                throw BackupError("An application assignment in this file is invalid.")
+            }
+            if let previous,previous.bundleID==id {
+                target=previous
+            } else if let local=resolve(id) {
+                target.app=local
+            } else {
+                missing.append(place.name+" · "+id)
+                target=Destination()
+            }
+        }
+        return (value,missing)
     }
-    static func read(_ url:URL,preserving current:Self?=nil,resolve:Resolve) throws->Self {
+    static func contents(_ url:URL) throws->Data {
         let info=try url.resourceValues(forKeys:[.fileSizeKey,.isRegularFileKey])
         guard info.isRegularFile==true, let size=info.fileSize,size<=limit else {throw BackupError("Choose a Foldbar settings file under 8 MB.")}
-        return try decode(Data(contentsOf:url),preserving:current,resolve:resolve)
+        return try Data(contentsOf:url)
     }
     // The caller performs no writes to live settings until this rollback copy is verified.
-    func saveRecovery(to url:URL,resolve:Resolve) throws {
-        let copy=try data(resolve:resolve)
-        guard try Self.decode(copy,resolve:resolve)==self else {throw BackupError("The recovery copy could not be verified.")}
+    // Installed apps don't matter here. Keep the assignments to bring each one back as it was.
+    func saveRecovery(to url:URL) throws {
+        let copy=try export(resolve:{_ in nil}).data
+        guard try Self.decode(copy,recovering:assignments,resolve:{_ in nil}).settings==self else {throw BackupError("The recovery copy could not be verified.")}
         try FileManager.default.createDirectory(at:url.deletingLastPathComponent(),withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
         try copy.write(to:url,options:.atomic)
         guard try Data(contentsOf:url)==copy else {throw BackupError("The recovery copy could not be verified.")}

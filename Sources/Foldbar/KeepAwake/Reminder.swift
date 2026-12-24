@@ -94,8 +94,8 @@ private struct ReminderOptions:View {
                     Text("sec")
                 }.textFieldStyle(.roundedBorder)
             }
-            Text(message).font(.callout).foregroundStyle(lead==nil ? Color.orange:.secondary)
-                .fixedSize(horizontal:false,vertical:true)
+            if lead==nil {WarningLabel(message).font(.callout)}
+            else {Text(message).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)}
             Divider()
             HStack {
                 Toggle("Also show a banner",isOn:$banner).disabled(selection==0)

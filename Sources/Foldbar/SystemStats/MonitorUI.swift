@@ -17,6 +17,9 @@ extension Metric {
 struct Trend:View {
     let samples:[Double]
     let color:Color
+    // Charts inside a labeled card or button leave this empty and stay hidden from VoiceOver.
+    var label=""
+    var summary=""
     var body:some View {
         Canvas {ctx,size in
             let h=size.height-3
@@ -33,7 +36,7 @@ struct Trend:View {
             path.closeSubpath()
             ctx.fill(path,with:.linearGradient(Gradient(colors:[color.opacity(0.28),color.opacity(0.03)]),startPoint:.zero,endPoint:.init(x:0,y:size.height)))
             ctx.fill(Path(ellipseIn:CGRect(x:size.width-3,y:(1-last)*h,width:3,height:3)),with:.color(color))
-        }
+        }.accessibilityElement().accessibilityLabel(label).accessibilityValue(summary).accessibilityHidden(label.isEmpty)
     }
 }
 
@@ -45,35 +48,13 @@ struct Dashboard:View {
     var body:some View {
         VStack(spacing:11) {
             HStack {
-                Text("System stats").font(.title3.bold())
+                Text("System stats").font(.title3.bold()).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Circle().fill(.green).frame(width:6,height:6)
+                Circle().fill(.green).frame(width:6,height:6).accessibilityHidden(true)
                 Text("Live · every \(meter.period)s").font(.caption).foregroundStyle(.secondary)
             }
             LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:7) {
-                ForEach(Metric.allCases) { m in
-                    let tint=meter.tint(m,light:scheme == .dark)
-                    VStack(alignment:.leading,spacing:4) {
-                        HStack(spacing:5) {
-                            Image(systemName:m.icon).foregroundStyle(m.tint)
-                            Text(m.rawValue).font(.system(size:11,weight:.medium)).foregroundStyle(.secondary)
-                            Spacer()
-                            if let band=meter.band(m),band != .normal {
-                                Image(systemName:band.icon).font(.caption).accessibilityLabel(band.name)
-                            }
-                            if meter.options.pins.contains(m) {Image(systemName:"pin.fill").font(.system(size:9)).foregroundStyle(.tertiary)}
-                        }
-                        HStack(spacing:7) {
-                            Text(meter.text(m,compact:false)).foregroundStyle(meter.ink.part == .graph ? Color.primary : tint ?? .primary).font(.system(size:17,weight:.semibold)).monospacedDigit()
-                                .lineLimit(1).minimumScaleFactor(0.75)
-                            Spacer(minLength:0)
-                            Trend(samples:meter.series(m),color:meter.ink.part == .number ? Color.secondary : tint ?? .secondary).frame(width:52,height:18)
-                        }
-                        Text(m == .ram && meter.options.ramGB ? meter.reading.text(.ram)+" used" : meter.reading.detail(m)).font(.system(size:10)).lineLimit(1).foregroundStyle(.secondary)
-                    }.padding(.horizontal,10).frame(height:71)
-                        .background(Color.primary.opacity(0.05),in:RoundedRectangle(cornerRadius:10))
-                        .help(meter.description(m)+"\n"+m.explanation)
-                }
+                ForEach(Metric.allCases) {m in card(m)}
             }
             HStack {
                 Button("Activity Monitor",action:activity)
@@ -82,6 +63,37 @@ struct Dashboard:View {
             }
         }.padding(14).frame(width:393)
     }
+    private func card(_ m:Metric)->some View {
+        let tint=meter.tint(m,light:scheme == .dark)
+        let alarm=meter.band(m).flatMap{$0 == .normal ? nil:$0}
+        let pinned=meter.options.pins.contains(m)
+        let detail=m == .ram && meter.options.ramGB ? meter.reading.text(.ram)+" used" : meter.reading.detail(m)
+        return VStack(alignment:.leading,spacing:4) {
+            HStack(spacing:5) {
+                Image(systemName:m.icon).foregroundStyle(m.tint)
+                Text(m.rawValue).font(.system(size:11,weight:.medium)).foregroundStyle(.secondary)
+                Spacer()
+                if let alarm {Image(systemName:alarm.icon).font(.caption)}
+                if pinned {Image(systemName:"pin.fill").font(.system(size:9)).foregroundStyle(.tertiary)}
+            }
+            HStack(spacing:7) {
+                Text(meter.text(m,compact:false)).foregroundStyle(meter.ink.part == .graph ? Color.primary : tint ?? .primary).font(.system(size:17,weight:.semibold)).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.75)
+                Spacer(minLength:0)
+                Trend(samples:meter.series(m),color:meter.ink.part == .number ? Color.secondary : tint ?? .secondary).frame(width:52,height:18)
+            }
+            HStack(spacing:0) {
+                if let alarm {Text(alarm.name).fontWeight(.semibold).foregroundStyle(.primary);Text(" · ")}
+                Text(detail)
+            }.font(.system(size:10)).lineLimit(1).foregroundStyle(.secondary)
+        }.padding(.horizontal,10).frame(height:71)
+            .background(Color.primary.opacity(0.05),in:RoundedRectangle(cornerRadius:10))
+            .overlay(RoundedRectangle(cornerRadius:10).strokeBorder(Color.primary.opacity(alarm == nil ? 0:0.35)))
+            .help(meter.description(m)+"\n"+m.explanation)
+            .accessibilityElement(children:.ignore)
+            .accessibilityLabel(meter.description(m)+(pinned ? " · pinned":""))
+            .accessibilityValue(detail+" · "+meter.trend(m))
+    }
 }
 
 struct StatsSettings:View {
@@ -89,6 +101,7 @@ struct StatsSettings:View {
     @Environment(\.colorScheme) private var scheme
     @State private var editingInk=false
     @State private var editingAlerts=false
+    @State private var replaced="Bar options replaced."
     private var barHint:String {
         if meter.isSnoozed {return "Stat alerts paused · "+meter.snoozeSummary}
         if !prefs.enabled {return meter.alerts.enabledCount>0 ? "Hidden · Alerts still active." : "Preview · Readings hidden from the bar."}
@@ -123,7 +136,7 @@ struct StatsSettings:View {
                 ForEach(Array(prefs.pins.enumerated()),id:\.element) { i,m in
                     HStack(spacing:4) {
                         Image(systemName:m.icon).foregroundStyle(m.tint)
-                        Text(m.tag).font(.system(size:11,weight:.semibold))
+                        Text(m.tag).font(.system(size:11,weight:.semibold)).accessibilityLabel(m.rawValue)
                         Button {meter.options.pins.swapAt(i,i-1)} label:{Image(systemName:"chevron.left")}
                             .disabled(i==0).help("Move earlier").accessibilityLabel("Move "+m.rawValue+" earlier")
                         Button {meter.options.pins.swapAt(i,i+1)} label:{Image(systemName:"chevron.right")}
@@ -133,13 +146,13 @@ struct StatsSettings:View {
                 }
                 Spacer()
                 Menu("Presets") {
-                    Button("Essentials"){preset([.cpu,.ram],.stacked)}
-                    Button("Performance"){preset([.cpu,.gpu,.ram,.pressure],.stacked)}
-                    Button("Network"){preset([.down,.up],.stacked)}
-                    Button("Laptop"){preset([.battery,.heat,.cpu,.ram],.cycle)}
+                    Button("Essentials"){preset("Essentials",[.cpu,.ram],.stacked)}
+                    Button("Performance"){preset("Performance",[.cpu,.gpu,.ram,.pressure],.stacked)}
+                    Button("Network"){preset("Network",[.down,.up],.stacked)}
+                    Button("Laptop"){preset("Laptop",[.battery,.heat,.cpu,.ram],.cycle)}
                     Divider()
-                    Button("Reset layout and refresh"){meter.options=BarOptions()}
-                }.frame(width:100)
+                    Button("Reset all bar options"){replace(BarOptions(),"Bar options reset · Colors and alerts kept.")}
+                }.frame(width:100).help("Presets replace the pinned readings and layout. Reset also restores refresh, units, graphs and labels.")
             }
             VStack(alignment:.leading,spacing:7) {
                 HStack {
@@ -149,26 +162,41 @@ struct StatsSettings:View {
                         Label("Alerts…",systemImage:meter.isSnoozed ? "bell.slash.fill" : meter.alerts.enabledCount>0 ? "bell.fill":"bell")
                     }.help("Sustained readings · \(meter.alerts.enabledCount) alerts enabled")
                     Spacer()
-                    Text(atLimit ? "4 of 4 · Unpin one to add another." : "\(prefs.pins.count) of 4 · Click to pin or unpin.").font(.callout).foregroundStyle(.secondary)
+                    if meter.undoOptions != nil {
+                        Text(replaced).font(.callout).foregroundStyle(.secondary)
+                        Button("Undo"){meter.undoReplacement()}
+                    } else {
+                        Text(atLimit ? "4 of 4 · Unpin one to add another." : "\(prefs.pins.count) of 4 · Click to pin or unpin.").font(.callout).foregroundStyle(.secondary)
+                    }
                 }
-                LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:7),count:3),spacing:7) {
+                LazyVGrid(columns:[GridItem(.adaptive(minimum:200),spacing:7)],spacing:7) {
                     ForEach(Metric.allCases) { m in tile(m) }
                 }
             }
             controls
         }.sheet(isPresented:$editingInk) {InkEditor(meter:meter)}
             .sheet(isPresented:$editingAlerts) {StatAlertEditor(meter:meter)}
+            .task(id:meter.undoOptions) {
+                // Leave time to notice the change, then return the row to its usual hint.
+                guard meter.undoOptions != nil,(try? await Task.sleep(for:.seconds(20))) != nil else {return}
+                meter.forgetReplacement()
+            }
     }
-    func preset(_ pins:[Metric],_ style:BarStyle) {
+    private func replace(_ options:BarOptions,_ message:String) {
+        replaced=message
+        meter.replaceOptions(options)
+    }
+    func preset(_ name:String,_ pins:[Metric],_ style:BarStyle) {
         var replacement=prefs
         replacement.pins=pins
         replacement.style=style
         replacement.enabled=true
-        meter.options=replacement
+        replace(replacement,name+" preset applied.")
     }
     private func tile(_ m:Metric)->some View {
         let pinned=prefs.pins.contains(m)
         let tint=meter.tint(m,light:scheme == .dark)
+        let alarm=meter.band(m).flatMap{$0 == .normal ? nil:$0}
         return Button {meter.options.toggle(m)} label:{
             HStack(spacing:7) {
                 Image(systemName:m.icon).font(.system(size:14,weight:.medium)).foregroundStyle(m.tint).frame(width:19)
@@ -176,6 +204,7 @@ struct StatsSettings:View {
                     Text(m.rawValue).font(.system(size:11,weight:.medium)).foregroundStyle(.secondary)
                     Text(meter.text(m,compact:false)).foregroundStyle(meter.ink.part == .graph ? Color.primary : tint ?? .primary).monospacedDigit().fontWeight(.semibold)
                 }.lineLimit(1).minimumScaleFactor(0.8)
+                if let alarm {Image(systemName:alarm.icon).font(.caption).help(alarm.name)}
                 Spacer(minLength:0)
                 Trend(samples:meter.series(m),color:meter.ink.part == .number ? Color.secondary : tint ?? .secondary).frame(width:47,height:22)
                 Image(systemName:pinned ? "checkmark.circle.fill":"plus.circle")
@@ -186,6 +215,7 @@ struct StatsSettings:View {
                 .contentShape(Rectangle())
         }.buttonStyle(.plain).disabled(pinned ? prefs.pins.count==1:atLimit)
             .help(meter.description(m)+"\n"+m.explanation).accessibilityLabel(meter.description(m)+(pinned ? " · pinned":""))
+            .accessibilityValue(meter.trend(m)).accessibilityAddTraits(pinned ? .isSelected:[])
     }
     private var controls:some View {
         VStack(alignment:.leading,spacing:11) {

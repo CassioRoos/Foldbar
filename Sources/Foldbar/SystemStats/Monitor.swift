@@ -5,6 +5,7 @@ enum BarStyle:String,Codable,CaseIterable {
     case stacked="Stacked", row="Inline", cycle="Rotate"
 }
 struct BarOptions:Codable,Equatable {
+    static let key="barOptions"
     var enabled=true
     var pins:[Metric]=[.cpu,.ram]
     var style:BarStyle = .stacked
@@ -20,8 +21,9 @@ struct BarOptions:Codable,Equatable {
         [1,2,5,10,30].contains(interval) && [5,10,20,30].contains(rotateEvery)
     }
     static func restore(_ defaults:UserDefaults = .standard)->BarOptions {
-        if let data=defaults.data(forKey:"barOptions"),
-           let decoded=try? JSONDecoder().decode(Self.self,from:data),decoded.valid {return decoded}
+        guard let data=defaults.data(forKey:key) else {return Self()}
+        if let saved=SavedData.decode(data,filling:Self()),saved.valid {return saved}
+        SavedData.setAside(data,key:key,in:defaults)
         return Self()
     }
     func cadence(onBattery:Bool)->Int {economical && onBattery ? max(5,interval):interval}
@@ -100,7 +102,8 @@ struct BarOptions:Codable,Equatable {
     @Published var alerts:StatAlertSettings {
         didSet {
             guard alerts != oldValue else {return}
-            for m in Metric.allCases where alerts[m] != oldValue[m] {timeline.clear(m)}
+            // A new duration or cooldown applies to the current incident. It never resends it.
+            for m in Metric.allCases where alerts[m].trigger != oldValue[m].trigger {timeline.clear(m)}
             saveSnooze()
             if let data=try? JSONEncoder().encode(alerts) {defaults.set(data,forKey:StatAlertSettings.key)}
             reschedule()
@@ -125,12 +128,25 @@ struct BarOptions:Codable,Equatable {
     @Published var options:BarOptions {
         didSet {
             guard options != oldValue else {return}
-            if let data=try? JSONEncoder().encode(options) {defaults.set(data,forKey:"barOptions")}
+            if let data=try? JSONEncoder().encode(options) {defaults.set(data,forKey:BarOptions.key)}
+            undoOptions=nil
             index=0
             reschedule()
             redraw?()
         }
     }
+    // One step back for a preset or reset. Any later change to the bar options drops it.
+    @Published private(set) var undoOptions:BarOptions?
+    func replaceOptions(_ next:BarOptions) {
+        guard next.valid,next != options else {return}
+        let previous=options
+        options=next
+        undoOptions=previous
+    }
+    func undoReplacement() {
+        if let previous=undoOptions {options=previous}
+    }
+    func forgetReplacement() {undoOptions=nil}
     @Published private(set) var reading=Reading()
     @Published private(set) var index=0
     private(set) var history:[Metric:[Double]]=[:]
@@ -181,14 +197,7 @@ struct BarOptions:Codable,Equatable {
             rotation=t
         }
         if clock?.timeInterval == Double(period) {
-            if needsGPU && reading.values[.gpu]==nil {
-                Task {
-                    guard let gpu=await reader.graphicsSample(),!sleeping,
-                          needsGPU,reading.values[.gpu]==nil else {return}
-                    reading.values[.gpu]=gpu
-                    redraw?()
-                }
-            }
+            readGraphics()
             return
         }
         clock?.invalidate()
@@ -198,7 +207,16 @@ struct BarOptions:Codable,Equatable {
         t.tolerance=Double(period)*0.12
         RunLoop.main.add(t,forMode:.common)
         clock=t
-        if needsReset || (needsGPU && reading.values[.gpu]==nil) {takeSample()}
+        if needsReset {takeSample()} else {readGraphics()}
+    }
+    private func readGraphics() {
+        guard needsGPU,reading.values[.gpu]==nil else {return}
+        Task {
+            guard let gpu=await reader.graphicsSample(),!sleeping,
+                  needsGPU,reading.values[.gpu]==nil else {return}
+            reading.values[.gpu]=gpu
+            redraw?()
+        }
     }
     private func takeSample() {
         guard !pending,!sleeping,sampling else {return}
@@ -235,11 +253,12 @@ struct BarOptions:Codable,Equatable {
         let paused=isSnoozed
         var guardChanged=false
         let now=ProcessInfo.processInfo.systemUptime
+        let elapsed=StatAlertTimeline.elapsed
         for m in Metric.allCases {
             let rule=alerts[m]
             guard rule.trigger != .off else {continue}
             let thresholds=ink[m].alertRule
-            let band=thresholds.band(m,level(m,thresholds))
+            let band=rule.observed(m,thresholds.band(m,level(m,thresholds)),onBattery:reading.onBattery)
             let slow=m == .battery || m == .disk
             let cadence=Double(period)
             // Cached disk and battery values cannot confirm an interval on their own.
@@ -250,7 +269,7 @@ struct BarOptions:Codable,Equatable {
                 if timeline.observePaused(m,rule:rule,band:band) {guardChanged=true}
                 continue
             }
-            guard timeline.update(m,rule:rule,band:band,now:now,
+            guard timeline.update(m,rule:rule,band:band,now:now,elapsed:elapsed,
                                   maxGap:slow ? 16+cadence*1.5:cadence*1.6+0.5),let band else {continue}
             let condition=rule.trigger == .critical ? "Critical" : "Warning or higher"
             let status=condition+" · "+StatAlertRule.interval(rule.duration)
@@ -287,6 +306,16 @@ struct BarOptions:Codable,Equatable {
         default:max(1,values.max() ?? 1)
         }
         return values.map{min(1,max(0,$0/peak))}
+    }
+    // Spoken summary of a chart, in the same units as the reading.
+    func trend(_ m:Metric)->String {
+        guard let samples=history[m],samples.count>1,let low=samples.min(),let high=samples.max() else {return "No history yet"}
+        func label(_ value:Double)->String {
+            var copy=reading
+            copy.values[m]=value
+            return copy.text(m,gigabytes:options.ramGB,bits:options.bits)
+        }
+        return label(low)==label(high) ? "Steady at "+label(low):"Recent range "+label(low)+" to "+label(high)
     }
     // Column widths are reserved for the largest value so surrounding icons stay still.
     func image(compact:Bool=false,light:Bool=true,preview:Bool=false) -> NSImage {

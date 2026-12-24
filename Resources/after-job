@@ -3,9 +3,17 @@ if (( $# == 0 )); then
     echo "Usage: after-job command [arguments ...]" >&2
     exit 64
 fi
+# Control-C reaches the command too. Outlive it so an interrupted job still reports.
+trap : INT QUIT
 "$@"
 result=$?
 signal=job
 if ((result != 0)); then signal=error; fi
 "${0:A:h}/../MacOS/Foldbar" --signal "$signal" || echo "Open Foldbar to receive job signals." >&2
+# End the way the command did, so a script or loop around this one stops as well.
+trap - INT QUIT
+case $result in
+    130) kill -INT $$ ;;
+    131) kill -QUIT $$ ;;
+esac
 exit "$result"

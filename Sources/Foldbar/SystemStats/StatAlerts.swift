@@ -19,6 +19,12 @@ struct StatAlertRule:Codable, Equatable {
     static let durations = [10,30,60,120,300,600,900]
     static let cooldowns = [0,60,300,900,1800,3600]
     var valid:Bool {Self.durations.contains(duration) && Self.cooldowns.contains(cooldown)}
+    // A low battery on external power neither starts nor ends an incident. Charging
+    // back above the limit still counts as a recovery.
+    func observed(_ m:Metric,_ band:Band?,onBattery:Bool)->Band? {
+        guard m == .battery,!onBattery,let band,trigger.reached(band) else {return band}
+        return nil
+    }
     static func interval(_ seconds:Int)->String {
         if seconds == 0 {return "None"}
         return seconds<60 ? "\(seconds) sec" : "\(seconds/60) min"
@@ -35,11 +41,20 @@ struct StatAlertSettings:Codable,Equatable {
     var valid:Bool {rules.allSatisfy {Metric(rawValue:$0.key) != nil && $0.value.valid}}
     var enabledCount:Int {rules.values.filter{$0.trigger != .off}.count}
     static func restore(_ defaults:UserDefaults = .standard)->Self {
-        if let data=defaults.data(forKey:key),
-           let settings=try? JSONDecoder().decode(Self.self,from:data),settings.valid {
-            return settings
+        guard let data=defaults.data(forKey:key) else {return Self()}
+        // List every rule so a missing field inside one is filled as well.
+        var base=Self()
+        for m in Metric.allCases {base[m]=StatAlertRule()}
+        guard var settings=SavedData.decode(data,filling:base) else {
+            SavedData.setAside(data,key:key,in:defaults)
+            return Self()
         }
-        return Self()
+        if !settings.valid {
+            SavedData.setAside(data,key:key,in:defaults)
+            // Another version may track a reading this one lacks. Keep the rest.
+            settings.rules=settings.rules.filter{Metric(rawValue:$0.key) != nil}
+        }
+        return settings.valid ? settings:Self()
     }
 }
 
@@ -63,7 +78,10 @@ extension StatRule {
     }
 }
 
+// Sustained intervals use system uptime, which stops during sleep. Cooldowns use
+// elapsed time, which includes sleep and ignores changes to the clock.
 struct StatAlertTimeline {
+    static var elapsed:TimeInterval {Double(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW))/1_000_000_000}
     private struct State {
         var since:TimeInterval?
         var previous:TimeInterval?
@@ -85,20 +103,20 @@ struct StatAlertTimeline {
         states[m]?.latched=false
         return true
     }
-    func guards(now:Date=Date(),uptime:TimeInterval=ProcessInfo.processInfo.systemUptime)->[Metric:SnoozeSession.Guard] {
+    func guards(now:Date=Date(),elapsed:TimeInterval=Self.elapsed)->[Metric:SnoozeSession.Guard] {
         states.compactMapValues {state in
-            let sent=state.sent.map{now.addingTimeInterval($0-uptime)}
+            let sent=state.sent.map{now.addingTimeInterval($0-elapsed)}
             guard state.latched || (sent.map{now.timeIntervalSince($0)<3600} ?? false) else {return nil}
             return SnoozeSession.Guard(latched:state.latched,lastSent:sent)
         }
     }
-    mutating func restoreGuards(_ snapshot:[Metric:SnoozeSession.Guard],now:Date=Date(),uptime:TimeInterval=ProcessInfo.processInfo.systemUptime) {
+    mutating func restoreGuards(_ snapshot:[Metric:SnoozeSession.Guard],now:Date=Date(),elapsed:TimeInterval=Self.elapsed) {
         states=snapshot.mapValues {value in
-            let sent=value.lastSent.map{uptime-max(0,now.timeIntervalSince($0))}
+            let sent=value.lastSent.map{elapsed-max(0,now.timeIntervalSince($0))}
             return State(sent:sent,latched:value.latched)
         }
     }
-    mutating func update(_ m:Metric,rule:StatAlertRule,band:Band?,now:TimeInterval,maxGap:TimeInterval)->Bool {
+    mutating func update(_ m:Metric,rule:StatAlertRule,band:Band?,now:TimeInterval,elapsed:TimeInterval,maxGap:TimeInterval)->Bool {
         guard rule.trigger != .off else {clear(m);return false}
         var state=states[m] ?? State()
         defer {states[m]=state}
@@ -116,8 +134,8 @@ struct StatAlertTimeline {
         guard !state.latched else {return false}
         guard let since=state.since else {state.since=now;return false}
         guard now-since>=Double(rule.duration) else {return false}
-        if let sent=state.sent,now-sent<Double(rule.cooldown) {return false}
-        state.sent=now
+        if let sent=state.sent,elapsed-sent<Double(rule.cooldown) {return false}
+        state.sent=elapsed
         state.latched=true
         return true
     }

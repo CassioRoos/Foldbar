@@ -1,5 +1,12 @@
 import Foundation
 
+// Keeps saved values in memory so the test leaves no preference file behind.
+private final class MemoryDefaults:UserDefaults {
+    private var values=[String:Any]()
+    override func set(_ value:Any?,forKey key:String) {values[key]=value}
+    override func data(forKey key:String)->Data? {values[key] as? Data}
+}
+
 @main enum ReminderTests {
     static func main() throws {
         var count=0
@@ -71,6 +78,28 @@ import Foundation
         schedule.configure(deadline:t(3100),settings:settings,now:t(2900))
         schedule.configure(deadline:t(3100),settings:ReminderSettings(),now:t(2950))
         check(schedule.take(at:t(3070))==nil && schedule.due==nil,"disabling suppresses upcoming reminder")
-        print("Passed \(count) reminder checks for timing, custom leads, once-only delivery, wake, cancellation and extension")
+        let saved=MemoryDefaults()
+        let copy=ReminderSettings.key+".unreadable"
+        check(ReminderSettings.restore(saved)==ReminderSettings() && saved.data(forKey:copy)==nil,"nothing saved")
+        saved.set(Data(#"{"leadSeconds":120}"#.utf8),forKey:ReminderSettings.key)
+        check(ReminderSettings.restore(saved)==ReminderSettings(leadSeconds:120,banner:true),"missing banner uses the default")
+        saved.set(Data(#"{"banner":false}"#.utf8),forKey:ReminderSettings.key)
+        check(ReminderSettings.restore(saved)==ReminderSettings(leadSeconds:0,banner:false),"missing lead uses the default")
+        check(saved.data(forKey:copy)==nil,"readable settings need no copy")
+        for text in [#"{"leadSeconds":-5,"banner":false}"#,"not settings"] {
+            saved.set(Data(text.utf8),forKey:ReminderSettings.key)
+            check(ReminderSettings.restore(saved)==ReminderSettings(),"unreadable settings use defaults")
+            check(saved.data(forKey:copy)==Data(text.utf8),"unreadable settings are kept")
+        }
+        // Backup import decodes this type directly and must still reject a partial file.
+        check((try? JSONDecoder().decode(ReminderSettings.self,from:Data(#"{"leadSeconds":120}"#.utf8)))==nil,"strict decoding")
+        var timeout=BannerTimeout(15)
+        check(timeout.start(at:t(0))==15,"full banner time")
+        timeout.pause(at:t(5))
+        timeout.pause(at:t(9))
+        check(timeout.remaining==10 && timeout.start(at:t(60))==10,"time under the pointer doesn’t count")
+        timeout.pause(at:t(69.5))
+        check(timeout.start(at:t(80))==BannerTimeout.grace,"short grace after the pointer leaves")
+        print("Passed \(count) reminder checks for timing, custom leads, once-only delivery, wake, cancellation, extension, saved settings and banner time")
     }
 }

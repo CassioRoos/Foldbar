@@ -1,4 +1,4 @@
-import Foundation
+import CoreGraphics
 
 enum BarFit:Equatable {
     case full,compact,arrow
@@ -16,6 +16,9 @@ enum BarFit:Equatable {
         let padding=min(32,max(0,frame.width-currentWidth))
         return max(0,frame.maxX-start-padding-6)
     }
+    // Full readings must leave room for the divider and a few revealed icons.
+    static let iconReserve:CGFloat=102
+    static func fitsFull(_ full:CGFloat,available:CGFloat)->Bool {full+iconReserve<=available}
     static func pick(available:CGFloat,full:CGFloat,compact:CGFloat)->BarFit {
         if full<=available {return .full}
         if compact<=available {return .compact}
