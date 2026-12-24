@@ -192,7 +192,7 @@ import SwiftUI
         update(edited,for:profile)
         register("Delete "+item.name,manager,profile) {$0.removeSymbol(item.id,profile:profile,undo:manager)}
     }
-    private func register(_ name:String,_ manager:UndoManager?,_ profile:String?,_ reverse:@escaping @MainActor(Engine)->Void) {
+    private func register(_ name:String,_ manager:UndoManager?,_ profile:String?,_ reverse:@escaping @MainActor (Engine)->Void) {
         guard let manager else {return}
         undo=manager
         manager.registerUndo(withTarget:self) { engine in
